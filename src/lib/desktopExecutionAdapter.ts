@@ -3,10 +3,14 @@ import type {
   ProjectProgramRequest,
   ProjectProgramResult,
 } from "./projectExecution.ts";
-import { assertInsideRoot } from "../../electron/projectPaths.js";
+import {
+  assertInsideRoot,
+  isInsideRoot,
+} from "../../electron/projectPaths.js";
 
 export interface DesktopExecutionAdapterOptions {
   writableRoot?: string;
+  softwareDirectory?: string;
 }
 
 export function createDesktopExecutionAdapter(
@@ -15,6 +19,9 @@ export function createDesktopExecutionAdapter(
 ): ProjectExecutionAdapter {
   const writableRoot = options.writableRoot
     ? options.writableRoot
+    : null;
+  const softwareDirectory = options.softwareDirectory
+    ? options.softwareDirectory
     : null;
   return {
     async readFile(filePath) {
@@ -42,8 +49,18 @@ export function createDesktopExecutionAdapter(
       }
       return api.writeFiles(files);
     },
+    async prepareRunWorkspace() {
+      if (writableRoot) {
+        await api.prepareRunWorkspace(writableRoot);
+      }
+    },
     async runProgram(request: ProjectProgramRequest) {
-      if (request.cwd && writableRoot) {
+      if (
+        request.cwd &&
+        writableRoot &&
+        !isInsideRoot(request.cwd, writableRoot) &&
+        !(softwareDirectory && isInsideRoot(request.cwd, softwareDirectory))
+      ) {
         assertInsideRoot(
           request.cwd,
           writableRoot,

@@ -28,6 +28,7 @@ interface LoadedProject {
 function usage(): string {
   return [
     "用法：",
+    "  Program Studio.exe --project <工程目录> [选项]",
     "  npm run project:run -- --project <工程目录> [选项]",
     "",
     "选项：",
@@ -187,6 +188,7 @@ async function loadRequestFile(
 async function loadProject(
   projectDirectory: string,
   mode: "edit" | "run" = "edit",
+  softwareDirectory?: string,
 ): Promise<LoadedProject> {
   const root = path.resolve(projectDirectory);
   const manifest = await readJson(path.join(root, "project.json"));
@@ -254,7 +256,7 @@ async function loadProject(
       outputs,
       files,
     },
-    { mode },
+    { mode, softwareDirectory },
   );
   return {
     path: root,
@@ -272,6 +274,10 @@ async function loadProject(
 }
 
 async function main() {
+  const portableDirectory = process.env.PORTABLE_EXECUTABLE_DIR?.trim();
+  const softwareDirectory = portableDirectory
+    ? path.resolve(portableDirectory)
+    : path.dirname(path.resolve(process.execPath));
   const options = parseArguments(process.argv.slice(2));
   const fileOverrides = options.requestFile
     ? await loadRequestFile(path.resolve(options.requestFile))
@@ -281,13 +287,20 @@ async function main() {
   const runWorkspace = await createProjectRunWorkspace(
     definition.path,
   );
-  const project = await loadProject(runWorkspace.path, "run");
+  const project = await loadProject(
+    runWorkspace.path,
+    "run",
+    softwareDirectory,
+  );
   const adapter = createLocalExecutionAdapter({
     writableRoot: project.path,
+    softwareDirectory,
   });
   const execution = await executeProjectWithOverrides({
     snapshot: project.snapshot,
     overrides,
+    projectDirectory: runWorkspace.path,
+    softwareDirectory,
     adapter,
   });
 

@@ -214,11 +214,6 @@ export function ParameterSidebar({
             打开默认测试工程
           </button>
           <div className="runner-file-list">
-            {files.length === 0 && (
-              <p className="runner-empty-small">
-                还没有文件。可一次导入多个文本文件。
-              </p>
-            )}
             {files.map((file) => (
               <div
                 className={`runner-file-item${
@@ -312,7 +307,7 @@ export function ParameterSidebar({
           >
             {parameterFileGroups.length === 0 && (
               <p className="runner-parameter-empty">
-                没有符合条件的参数。调整筛选条件或在文件中新增输入/输出。
+                暂无参数
               </p>
             )}
             {parameterFileGroups.map((group) => {

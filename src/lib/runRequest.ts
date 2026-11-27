@@ -1,7 +1,8 @@
 import type { ProjectInputOverride } from "./projectExecution.ts";
 
 export const RUN_REQUEST_SCHEMA = "program-studio-run-request";
-export const RUN_REQUEST_VERSION = 2;
+export const RUN_REQUEST_VERSION = 3;
+export const LEGACY_RUN_REQUEST_VERSION = 2;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -17,7 +18,7 @@ function requiredString(
   return value;
 }
 
-function parseOverride(
+function parseLegacyOverride(
   value: unknown,
   index: number,
 ): ProjectInputOverride {
@@ -47,18 +48,61 @@ function parseOverride(
   );
 }
 
+function parseQualifiedNameOverride(
+  qualifiedName: string,
+  value: unknown,
+): ProjectInputOverride {
+  if (typeof value !== "string") {
+    throw new Error(
+      `overrides["${qualifiedName}"] 必须是字符串。`,
+    );
+  }
+  const separator = qualifiedName.lastIndexOf(".");
+  if (separator <= 0 || separator === qualifiedName.length - 1) {
+    throw new Error(
+      `覆盖项名称“${qualifiedName}”无效，应为 文件名.参数名。`,
+    );
+  }
+  return {
+    fileName: requiredString(
+      qualifiedName.slice(0, separator),
+      `overrides["${qualifiedName}"] 的文件名`,
+    ).trim(),
+    parameterName: requiredString(
+      qualifiedName.slice(separator + 1),
+      `overrides["${qualifiedName}"] 的参数名`,
+    ).trim(),
+    value,
+  };
+}
+
 export function parseRunRequest(
   payload: unknown,
 ): ProjectInputOverride[] {
   if (
     !isRecord(payload) ||
     payload.schema !== RUN_REQUEST_SCHEMA ||
-    payload.schemaVersion !== RUN_REQUEST_VERSION ||
-    !Array.isArray(payload.overrides)
+    (payload.schemaVersion !== RUN_REQUEST_VERSION &&
+      payload.schemaVersion !== LEGACY_RUN_REQUEST_VERSION)
   ) {
     throw new Error(
       `运行请求必须是 ${RUN_REQUEST_SCHEMA} v${RUN_REQUEST_VERSION} JSON。`,
     );
   }
-  return payload.overrides.map(parseOverride);
+  if (payload.schemaVersion === LEGACY_RUN_REQUEST_VERSION) {
+    if (!Array.isArray(payload.overrides)) {
+      throw new Error(
+        `运行请求 v${LEGACY_RUN_REQUEST_VERSION} 的 overrides 必须是数组。`,
+      );
+    }
+    return payload.overrides.map(parseLegacyOverride);
+  }
+  if (!isRecord(payload.overrides)) {
+    throw new Error(
+      `运行请求 v${RUN_REQUEST_VERSION} 的 overrides 必须是对象。`,
+    );
+  }
+  return Object.entries(payload.overrides).map(([qualifiedName, value]) =>
+    parseQualifiedNameOverride(qualifiedName, value),
+  );
 }

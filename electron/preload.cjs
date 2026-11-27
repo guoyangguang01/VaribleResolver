@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld("programStudio", {
   selectFiles: () => ipcRenderer.invoke("client:select-files"),
   readFiles: (filePaths) =>
     ipcRenderer.invoke("client:read-files", filePaths),
+  openAwcProject: () =>
+    ipcRenderer.invoke("client:open-awc-project"),
   writeFiles: (files) => ipcRenderer.invoke("client:write-files", files),
   saveProject: (payload, options) =>
     ipcRenderer.invoke("client:save-project", payload, options),
@@ -13,6 +15,8 @@ contextBridge.exposeInMainWorld("programStudio", {
     ipcRenderer.invoke("client:open-default-project"),
   createRunWorkspace: (projectPath) =>
     ipcRenderer.invoke("client:create-run-workspace", projectPath),
+  prepareRunWorkspace: (runPath) =>
+    ipcRenderer.invoke("client:prepare-run-workspace", runPath),
   runProgram: (request) =>
     ipcRenderer.invoke("client:run-program", request),
   setDirty: (dirty) => ipcRenderer.send("client:set-dirty", Boolean(dirty)),

@@ -2,6 +2,7 @@ import type { RefObject } from "react";
 import type { ResolvedTheme, ThemePreference } from "../../lib/theme";
 import {
   AddIcon,
+  FileIcon,
   FolderIcon,
   MonitorIcon,
   MoonIcon,
@@ -25,6 +26,7 @@ interface ProgramToolbarProps {
   onChangeTheme: (preference: ThemePreference) => void;
   onNewProject: () => void;
   onOpenProject: () => void;
+  onImportAwc: () => void;
   onRun: () => void;
   onSave: () => void;
   onSaveAs: () => void;
@@ -46,6 +48,7 @@ export function ProgramToolbar({
   onChangeTheme,
   onNewProject,
   onOpenProject,
+  onImportAwc,
   onRun,
   onSave,
   onSaveAs,
@@ -107,6 +110,14 @@ export function ProgramToolbar({
         >
           <FolderIcon />
           <span>打开工程</span>
+        </button>
+        <button
+          onClick={onImportAwc}
+          title="导入 AWC 工程包"
+          type="button"
+        >
+          <FileIcon />
+          <span>导入 AWC</span>
         </button>
         <button
           aria-label="保存工程"

@@ -111,6 +111,9 @@ function normalizedExampleValue(value: string): string {
   ) {
     return value;
   }
+  if (/^#UCW_(?!PRJ_DIR#(?:[\\/]|$))/i.test(trimmed)) {
+    return value;
+  }
   const fileName = trimmed.split(/[\\/]/).filter(Boolean).at(-1);
   return fileName
     ? `#UCW_PRJ_DIR#\\files\\${fileName}`

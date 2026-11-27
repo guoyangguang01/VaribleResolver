@@ -27,10 +27,10 @@ import {
   LauncherError,
   FREE_PARAMETER_SCOPE,
   buildLaunchCommand,
+  createAutoPositionLocator,
   createBindingFromSelection,
   createLaunchFile,
   createLocatorForMode,
-  extractOutputBindings,
   isFileBinding,
   isFreeBinding,
   parameterFileName,
@@ -55,6 +55,7 @@ import {
   type ProjectModule,
   type ProjectOutputSpec,
 } from "../lib/projectFolder";
+import { convertAwcArchive } from "../lib/awcProject";
 import type { ThemePreference } from "../lib/theme";
 import {
   executeProjectWithOverrides,
@@ -63,6 +64,10 @@ import {
   type ProjectInputOverride,
 } from "../lib/projectExecution";
 import { createDesktopExecutionAdapter } from "../lib/desktopExecutionAdapter";
+import {
+  buildRunParameterAfterReport,
+  buildRunParameterBeforeReport,
+} from "../lib/runParameterReport";
 import {
   bindingName,
   errorMessage,
@@ -97,7 +102,7 @@ const EMPTY_PROJECT_REVISION = projectRevision({
   modules: [],
 });
 type NoticeTone = "neutral" | "success" | "error";
-type PendingProjectAction = "new" | "open";
+type PendingProjectAction = "new" | "open" | "awc";
 type ParsedProjectFolder = ReturnType<typeof parseProjectFolder>;
 
 type LeftSidebarTab = "files" | "parameters";
@@ -176,6 +181,9 @@ export function useProgramWorkspace() {
   const [runtimeInputs, setRuntimeInputs] = useState<EffectiveInputValue[]>(
     [],
   );
+  const [runDialogOpen, setRunDialogOpen] = useState(false);
+  const [runPath, setRunPath] = useState<string | null>(null);
+  const [runReportPath, setRunReportPath] = useState<string | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [runtimeResult, setRuntimeResult] =
     useState<DesktopRunResult | null>(null);
@@ -546,14 +554,25 @@ export function useProgramWorkspace() {
       activeFile.content.lastIndexOf("\n", selection.start - 1) + 1;
     const endLineStart =
       activeFile.content.lastIndexOf("\n", selection.end - 1) + 1;
+    const autoLocator =
+      locatorMode === "auto"
+        ? createAutoPositionLocator(activeFile, selection)
+        : null;
     setLocatorModeValues((current) => ({
       ...current,
       startRowIndex: startRow,
       startColumnIndex: selection.start - startLineStart,
       endRowIndex: endRow,
       endColumnIndex: selection.end - endLineStart,
+      tokenRange: autoLocator?.tokenRange,
     }));
-  }, [activeFile, editingBindingId, selection.end, selection.start]);
+  }, [
+    activeFile,
+    editingBindingId,
+    locatorMode,
+    selection.end,
+    selection.start,
+  ]);
 
   useEffect(() => {
     if (!selectedBinding) {
@@ -674,6 +693,9 @@ export function useProgramWorkspace() {
     setOutputs([]);
     setRuntimeResult(null);
     setRuntimeInputs([]);
+    setRunDialogOpen(false);
+    setRunPath(null);
+    setRunReportPath(null);
     const replaced = imported.filter((file) =>
       files.some((existing) => existing.path === file.path),
     ).length;
@@ -779,6 +801,9 @@ export function useProgramWorkspace() {
     setOutputs([]);
     setRuntimeResult(null);
     setRuntimeInputs([]);
+    setRunDialogOpen(false);
+    setRunPath(null);
+    setRunReportPath(null);
     setPendingRange(null);
     setEditorContextMenu(null);
     setLeftSidebarTab("files");
@@ -788,7 +813,7 @@ export function useProgramWorkspace() {
     setSavedRevision(EMPTY_PROJECT_REVISION);
     setNotice({
       tone: "success",
-      text: "已新建空白工程。导入文件或添加参数后保存，即可创建工程目录。",
+      text: "已新建空白工程。",
     });
   };
 
@@ -848,6 +873,9 @@ export function useProgramWorkspace() {
     setOutputs([]);
     setRuntimeResult(null);
     setRuntimeInputs([]);
+    setRunDialogOpen(false);
+    setRunPath(null);
+    setRunReportPath(null);
     setEditingBindingId(null);
     setLeftSidebarTab("parameters");
     setInspectorTab("parameter");
@@ -1051,6 +1079,56 @@ export function useProgramWorkspace() {
     } catch (error) {
       setNotice({ tone: "error", text: errorMessage(error) });
     }
+  };
+
+  const openAwcProject = async () => {
+    if (!desktopApi) {
+      setNotice({
+        tone: "neutral",
+        text: "Electron 桌面接口不可用，请重新启动客户端。",
+      });
+      return;
+    }
+    try {
+      const archive = await desktopApi.openAwcProject();
+      if (!archive) return;
+      const converted = convertAwcArchive(archive);
+      const parsed = parseProjectFolder(converted.project);
+      const warningText =
+        converted.warnings.length > 0
+          ? `；发现 ${converted.warnings.length} 个兼容性提示，请检查参数后再保存`
+          : "";
+      applyLoadedProject(
+        parsed,
+        null,
+        false,
+        `已导入 AWC“${archive.name}”：${parsed.files.length} 个文件，${parsed.bindings.length} 个参数${warningText}。`,
+      );
+      setSavedRevision(EMPTY_PROJECT_REVISION);
+      if (converted.warnings.length > 0) {
+        setNotice({
+          tone: "neutral",
+          text: `已导入 AWC 工程，${converted.warnings.length} 个兼容性提示。首个提示：${converted.warnings[0]}`,
+        });
+      }
+    } catch (error) {
+      setNotice({ tone: "error", text: errorMessage(error) });
+    }
+  };
+
+  const requestImportAwc = () => {
+    if (isRunning) {
+      setNotice({
+        tone: "error",
+        text: "程序运行中，无法导入 AWC。请等待当前运行结束。",
+      });
+      return;
+    }
+    if (isDirty) {
+      setPendingProjectAction("awc");
+      return;
+    }
+    void openAwcProject();
   };
 
   const removeFile = (filePath: string) => {
@@ -1606,7 +1684,10 @@ export function useProgramWorkspace() {
           ...saved.payload,
           folderPath: runWorkspace.path,
         },
-        { mode: "run" },
+        {
+          mode: "run",
+          softwareDirectory: runWorkspace.softwareDirectory,
+        },
       );
       const defaultOverrides: ProjectInputOverride[] = runtimeProject.bindings
         .filter(
@@ -1625,6 +1706,9 @@ export function useProgramWorkspace() {
         defaultOverrides,
         runtimeOverrides,
       );
+      const separator = runWorkspace.path.includes("\\") ? "\\" : "/";
+      const beforePath = `${runWorkspace.path}${separator}parameter-values-before.json`;
+      const afterPath = `${runWorkspace.path}${separator}parameter-values-after.json`;
 
       setLayout((current) =>
         current.dockCollapsed
@@ -1634,7 +1718,10 @@ export function useProgramWorkspace() {
       setIsRunning(true);
       setRuntimeResult(null);
       setRuntimeInputs([]);
-      setNotice({ tone: "neutral", text: "程序已启动，正在等待退出..." });
+      setRunPath(runWorkspace.path);
+      setRunReportPath(null);
+      setRunDialogOpen(true);
+      setNotice({ tone: "neutral", text: "正在准备运行工作区..." });
       const result = await executeProjectWithOverrides({
         snapshot: {
           program: runtimeProject.launch.program,
@@ -1646,20 +1733,97 @@ export function useProgramWorkspace() {
           bindings: runtimeProject.bindings,
         },
         overrides,
+        projectDirectory: runWorkspace.path,
+        softwareDirectory: runWorkspace.softwareDirectory,
+        onBeforeRun: async ({ inputs, outputs }) => {
+          const beforeReport = buildRunParameterBeforeReport({
+            bindings: runtimeProject.bindings,
+            inputsBefore: inputs,
+            outputsBefore: outputs,
+            runPath: runWorkspace.path,
+            capturedAt: new Date().toISOString(),
+          });
+          await desktopApi.writeFiles([
+            {
+              path: beforePath,
+              content: `${JSON.stringify(beforeReport, null, 2)}\n`,
+            },
+          ]);
+          setNotice({
+            tone: "neutral",
+            text: "程序已启动，正在等待退出...",
+          });
+        },
         adapter: createDesktopExecutionAdapter(desktopApi, {
           writableRoot: runWorkspace.path,
+          softwareDirectory: runWorkspace.softwareDirectory,
         }),
       });
       setRuntimeResult(result.runtime);
       setRuntimeInputs(result.inputs);
       setOutputs(result.outputs);
+      const runtimeInputValues = new Map(
+        result.inputs.map((input) => [
+          input.parameterKey,
+          input.effectiveValue,
+        ]),
+      );
+      const runtimeOutputValues = new Map(
+        result.outputs
+          .filter((output) => output.value !== null)
+          .map((output) => [output.parameterKey, output.value as string]),
+      );
+      setBindings((current) =>
+        current.map((binding) => {
+          const key = parameterKey(binding);
+          const nextValue =
+            binding.direction === "input"
+              ? runtimeInputValues.get(key)
+              : runtimeOutputValues.get(key);
+          return nextValue === undefined
+            ? binding
+            : { ...binding, value: nextValue };
+        }),
+      );
+
+      let afterReportError: unknown = null;
+      try {
+        const afterReport = buildRunParameterAfterReport({
+          bindings: runtimeProject.bindings,
+          inputsBefore: result.inputs,
+          outputsAfter: result.outputs,
+          runtime: result.runtime,
+          runPath: runWorkspace.path,
+          capturedAt: new Date().toISOString(),
+        });
+        await desktopApi.writeFiles([
+          {
+            path: afterPath,
+            content: `${JSON.stringify(afterReport, null, 2)}\n`,
+          },
+        ]);
+        setRunReportPath(afterPath);
+      } catch (error) {
+        afterReportError = error;
+      }
 
       if (result.runtime.status !== "completed") {
+        const reportError =
+          afterReportError === null
+            ? ""
+            : `；运行后参数记录写入失败：${errorMessage(afterReportError)}`;
         setNotice({
           tone: "error",
           text: result.runtime.error
-            ? `程序运行失败：${result.runtime.error}`
-            : `程序退出码：${result.runtime.exitCode ?? "unknown"}`,
+            ? `程序运行失败：${result.runtime.error}${reportError}`
+            : `程序退出码：${result.runtime.exitCode ?? "unknown"}${reportError}`,
+        });
+        return;
+      }
+      if (afterReportError !== null) {
+        setNotice({
+          tone: "error",
+          text: `程序已结束，但运行后参数记录写入失败：${errorMessage(afterReportError)}`,
         });
         return;
       }
@@ -1677,6 +1841,16 @@ export function useProgramWorkspace() {
     } finally {
       setIsRunning(false);
     }
+  };
+
+  const openRunParameters = () => {
+    if (isRunning) return;
+    setRunDialogOpen(true);
+    setRunPath(null);
+    setRunReportPath(null);
+    setRuntimeResult(null);
+    setRuntimeInputs([]);
+    setOutputs([]);
   };
 
   const copyCommand = async () => {
@@ -1733,6 +1907,8 @@ export function useProgramWorkspace() {
       startNewProject();
     } else if (action === "open") {
       void openProjectFolder();
+    } else if (action === "awc") {
+      void openAwcProject();
     }
   };
 
@@ -1767,7 +1943,7 @@ export function useProgramWorkspace() {
       if (key === "enter") {
         event.preventDefault();
         if (event.shiftKey) {
-          void runProgram();
+          openRunParameters();
         } else if (
           !(event.target instanceof HTMLElement) ||
           !event.target.closest(".cm-editor")
@@ -1782,6 +1958,6 @@ export function useProgramWorkspace() {
 
 
   return {
-    layout, setLayout, beginResize, resizeWithKeyboard, themePreference, resolvedTheme, themeMenuRef, changeTheme, files, projectName, setProjectName, projectPath, activeFilePath, setActiveFilePath, selection, setSelection, bindings, program, setProgram, argumentText, setArgumentText, workingDirectory, setWorkingDirectory, launchMode, setLaunchMode, locatorMode, setLocatorMode, editingBindingId, locatorModeValues, parameterQuery, setParameterQuery, parameterDirection, setParameterDirection, collapsedTreeKeys, setCollapsedTreeKeys, locatedBindingId, selectedParameterId, notice, setNotice, isRunning, runtimeResult, runtimeInputs, outputs, editorContextMenu, setEditorContextMenu, leftSidebarTab, setLeftSidebarTab, inspectorTab, setInspectorTab, inspectorDrawerOpen, setInspectorDrawerOpen, pendingProjectAction, fileInputRef, editorRef, editorContextMenuRef, isDirty, activeFile, selectedText, editorContextText, outputsByParameterKey, editingBinding, visibleBindings, parameterFileGroups, selectedParameter, commandPreview, selectedBinding, editorHighlightRanges, updateFile, openFiles, loadFa1Example, saveProjectFolder, requestNewProject, requestOpenProject, cancelPendingProjectAction, confirmPendingProjectAction, removeFile, moveFile, addBinding, handleEditorContextMenu, addFreeParameter, updateBinding, removeBinding, locateBinding, beginEditLocator, cancelLocatorEdit, applyLocatorEdit, handleEditorDoubleClick, runProgram, copyCommand, handleFileInput, updateLocatorValue, openProjectFolder,
+    layout, setLayout, beginResize, resizeWithKeyboard, themePreference, resolvedTheme, themeMenuRef, changeTheme, files, projectName, setProjectName, projectPath, activeFilePath, setActiveFilePath, selection, setSelection, bindings, program, setProgram, argumentText, setArgumentText, workingDirectory, setWorkingDirectory, launchMode, setLaunchMode, locatorMode, setLocatorMode, editingBindingId, locatorModeValues, parameterQuery, setParameterQuery, parameterDirection, setParameterDirection, collapsedTreeKeys, setCollapsedTreeKeys, locatedBindingId, selectedParameterId, notice, setNotice, isRunning, runtimeResult, runtimeInputs, outputs, runDialogOpen, setRunDialogOpen, runPath, runReportPath, editorContextMenu, setEditorContextMenu, leftSidebarTab, setLeftSidebarTab, inspectorTab, setInspectorTab, inspectorDrawerOpen, setInspectorDrawerOpen, pendingProjectAction, fileInputRef, editorRef, editorContextMenuRef, isDirty, activeFile, selectedText, editorContextText, outputsByParameterKey, editingBinding, visibleBindings, parameterFileGroups, selectedParameter, commandPreview, selectedBinding, editorHighlightRanges, updateFile, openFiles, loadFa1Example, saveProjectFolder, requestNewProject, requestOpenProject, requestImportAwc, cancelPendingProjectAction, confirmPendingProjectAction, removeFile, moveFile, addBinding, handleEditorContextMenu, addFreeParameter, updateBinding, removeBinding, locateBinding, beginEditLocator, cancelLocatorEdit, applyLocatorEdit, handleEditorDoubleClick, runProgram, openRunParameters, copyCommand, handleFileInput, updateLocatorValue, openProjectFolder,
   };
 }

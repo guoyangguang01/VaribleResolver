@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
+const electronExecutable = require("electron");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
@@ -272,6 +273,61 @@ test("project CLI runs in an isolated workspace and extracts a new output", asyn
         "utf8",
       ),
       "temperature = 20\r\n",
+    );
+
+    const requestPath = path.join(root, "run-request.json");
+    await writeJson(requestPath, {
+      schema: "program-studio-run-request",
+      schemaVersion: 3,
+      overrides: {
+        "input.ccl.温度": "30",
+        "自由参数.材料": "titanium",
+      },
+    });
+    const { stdout: requestStdout } = await runCommand(
+      process.execPath,
+      [
+        path.join(process.cwd(), "scripts", "run-project.ts"),
+        "--project",
+        project,
+        "--request",
+        requestPath,
+      ],
+      process.cwd(),
+    );
+    const requestReport = JSON.parse(requestStdout);
+    assert.equal(requestReport.execution.inputs[0].effectiveValue, "30");
+    assert.equal(requestReport.execution.outputs[0].value, "35");
+    assert.equal(
+      await fs.readFile(
+        path.join(requestReport.project.runPath, "files", "report.txt"),
+        "utf8",
+      ),
+      "maximum = 35\r\nmaterial = titanium\r\n",
+    );
+
+    const { stdout: executableStdout } = await runCommand(
+      process.env.PROGRAM_STUDIO_EXE || electronExecutable,
+      [
+        ...(process.env.PROGRAM_STUDIO_EXE ? [] : ["."]),
+        "--project",
+        project,
+        "--set",
+        "input.ccl.温度=40",
+        "--set",
+        "自由参数.材料=exe",
+      ],
+      process.cwd(),
+    );
+    const executableReport = JSON.parse(executableStdout);
+    assert.equal(executableReport.execution.inputs[0].effectiveValue, "40");
+    assert.equal(executableReport.execution.outputs[0].value, "45");
+    assert.equal(
+      await fs.readFile(
+        path.join(executableReport.project.runPath, "files", "report.txt"),
+        "utf8",
+      ),
+      "maximum = 45\r\nmaterial = exe\r\n",
     );
   } finally {
     await fs.rm(root, { recursive: true, force: true });

@@ -5,6 +5,7 @@ import { ParameterSidebar } from "./program/ParameterSidebar";
 import { ProgramToolbar } from "./program/ProgramToolbar";
 import { InspectorPanel, type InspectorTab } from "./program/InspectorPanel";
 import { RunDock } from "./program/RunDock";
+import { RunParametersDialog } from "./program/RunParametersDialog";
 import { SourceWorkspace } from "./program/SourceWorkspace";
 import { isFileBinding, parameterKey } from "../lib/launcher";
 
@@ -53,6 +54,10 @@ export default function ProgramLauncher() {
     runtimeResult,
     runtimeInputs,
     outputs,
+    runDialogOpen,
+    setRunDialogOpen,
+    runPath,
+    runReportPath,
     editorContextMenu,
     setEditorContextMenu,
     leftSidebarTab,
@@ -83,6 +88,7 @@ export default function ProgramLauncher() {
     saveProjectFolder,
     requestNewProject,
     requestOpenProject,
+    requestImportAwc,
     cancelPendingProjectAction,
     confirmPendingProjectAction,
     removeFile,
@@ -98,6 +104,7 @@ export default function ProgramLauncher() {
     applyLocatorEdit,
     handleEditorDoubleClick,
     runProgram,
+    openRunParameters,
     copyCommand,
     handleFileInput,
     updateLocatorValue,
@@ -136,7 +143,8 @@ export default function ProgramLauncher() {
           onChangeTheme={changeTheme}
           onNewProject={requestNewProject}
           onOpenProject={requestOpenProject}
-          onRun={() => void runProgram()}
+          onImportAwc={requestImportAwc}
+          onRun={openRunParameters}
           onSave={() => void saveProjectFolder("auto")}
           onSaveAs={() => void saveProjectFolder("saveAs")}
           onToggleInspector={() => {
@@ -323,9 +331,7 @@ export default function ProgramLauncher() {
           </span>
           <span className="status-spacer" />
           {isDirty && <span className="status-dirty">未保存</span>}
-          <span>
-            {selectedText ? `${selectedText.length} 字符` : "未选择文本"}
-          </span>
+          {selectedText && <span>{selectedText.length} 字符</span>}
           <span>{isRunning ? "程序运行中" : "就绪"}</span>
         </footer>
 
@@ -400,6 +406,21 @@ export default function ProgramLauncher() {
         </div>
       )}
 
+      {runDialogOpen && (
+        <RunParametersDialog
+          bindings={bindings}
+          commandPreview={commandPreview}
+          isRunning={isRunning}
+          onClose={() => setRunDialogOpen(false)}
+          onStart={(overrides) => void runProgram(overrides)}
+          outputs={outputs}
+          reportPath={runReportPath}
+          runtimeInputs={runtimeInputs}
+          runtimeResult={runtimeResult}
+          runPath={runPath}
+        />
+      )}
+
       {pendingProjectAction && (
         <div className="dialog-backdrop">
           <div
@@ -414,13 +435,17 @@ export default function ProgramLauncher() {
               <h2 id="unsaved-project-title">
                 {pendingProjectAction === "new"
                   ? "新建空白工程？"
-                  : "打开其他工程？"}
+                  : pendingProjectAction === "awc"
+                    ? "导入 AWC 工程？"
+                    : "打开其他工程？"}
               </h2>
               <p id="unsaved-project-description">
                 当前工程包含未保存的更改。
                 {pendingProjectAction === "new"
                   ? "新建工程会放弃这些更改。"
-                  : "继续打开其他工程会放弃这些更改。"}
+                  : pendingProjectAction === "awc"
+                    ? "导入 AWC 会放弃这些更改。"
+                    : "继续打开其他工程会放弃这些更改。"}
               </p>
             </div>
             <div className="confirm-dialog-actions">
@@ -438,7 +463,9 @@ export default function ProgramLauncher() {
               >
                 {pendingProjectAction === "new"
                   ? "放弃并新建"
-                  : "放弃并打开"}
+                  : pendingProjectAction === "awc"
+                    ? "放弃并导入"
+                    : "放弃并打开"}
               </button>
             </div>
           </div>

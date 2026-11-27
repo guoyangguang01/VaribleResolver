@@ -37,7 +37,43 @@ function fileRolesByPath(manifest) {
   return roles;
 }
 
-async function expandProjectDirectoryMacros(directory, projectDirectory) {
+function nativeDirectory(directory) {
+  return directory.includes("\\")
+    ? directory.replace(/\//g, "\\")
+    : directory.replace(/\\/g, "/");
+}
+
+export function expandRuntimePathMacros(
+  value,
+  { projectDirectory, softwareDirectory } = {},
+) {
+  let result = value;
+  if (projectDirectory) {
+    result = result.replaceAll(
+      "#UCW_PRJ_DIR#",
+      nativeDirectory(projectDirectory),
+    );
+  }
+  if (softwareDirectory) {
+    result = result.replaceAll(
+      "#UCW_EXE_DIR#",
+      nativeDirectory(softwareDirectory),
+    );
+  }
+  return result;
+}
+
+export function expandProjectDirectoryMacro(
+  value,
+  projectDirectory,
+) {
+  return expandRuntimePathMacros(value, { projectDirectory });
+}
+
+async function expandRuntimePathMacroFiles(
+  directory,
+  directories,
+) {
   let entries;
   try {
     entries = await fs.readdir(directory, { withFileTypes: true });
@@ -47,22 +83,19 @@ async function expandProjectDirectoryMacros(directory, projectDirectory) {
     }
     throw error;
   }
-  const nativeProjectPath = projectDirectory.includes("\\")
-    ? projectDirectory.replace(/\//g, "\\")
-    : projectDirectory.replace(/\\/g, "/");
   for (const entry of entries) {
     const target = path.join(directory, entry.name);
     if (entry.isDirectory()) {
-      await expandProjectDirectoryMacros(target, projectDirectory);
+      await expandRuntimePathMacroFiles(target, directories);
       continue;
     }
     if (!entry.isFile()) continue;
     const content = await fs.readFile(target);
     if (content.includes(0)) continue;
     const text = content.toString("utf8");
-    const expanded = text.replaceAll(
-      "#UCW_PRJ_DIR#",
-      nativeProjectPath,
+    const expanded = expandRuntimePathMacros(
+      text,
+      directories,
     );
     if (expanded !== text) {
       await fs.writeFile(target, expanded, "utf8");
@@ -117,10 +150,6 @@ export async function createProjectRunWorkspace(
       { recursive: entry.isDirectory() },
     );
   }
-  await expandProjectDirectoryMacros(
-    path.join(runDirectory, "files"),
-    runDirectory,
-  );
 
   const [manifest, outputs] = await Promise.all([
     readJsonIfPresent(path.join(root, "project.json")),
@@ -132,4 +161,20 @@ export async function createProjectRunWorkspace(
     manifest,
   });
   return { path: runDirectory };
+}
+
+export async function prepareProjectRunWorkspace(
+  runDirectory,
+  options = {},
+) {
+  const root = path.resolve(runDirectory);
+  await fs.access(path.join(root, "project.json"));
+  await expandRuntimePathMacroFiles(
+    path.join(root, "files"),
+    {
+      projectDirectory: root,
+      softwareDirectory: options.softwareDirectory,
+    },
+  );
+  return { path: root };
 }

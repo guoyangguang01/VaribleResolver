@@ -121,7 +121,6 @@ function ParameterProperties({
     return (
       <div className="runner-parameter-property-empty">
         <strong>未选择参数</strong>
-        <p>从左侧参数列表选择一项以查看和编辑属性。</p>
       </div>
     );
   }

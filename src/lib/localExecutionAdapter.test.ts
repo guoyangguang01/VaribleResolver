@@ -43,3 +43,46 @@ test("local executor refuses file access outside the generated project", async (
     await fs.rm(outside, { recursive: true, force: true });
   }
 });
+
+test("local executor expands software paths and allows software as cwd", async () => {
+  const root = await fs.mkdtemp(
+    path.join(os.tmpdir(), "regparser-adapter-"),
+  );
+  const software = await fs.mkdtemp(
+    path.join(os.tmpdir(), "regparser-software-"),
+  );
+  try {
+    await fs.mkdir(path.join(root, "files"), { recursive: true });
+    await fs.writeFile(
+      path.join(root, "project.json"),
+      "{}",
+      "utf8",
+    );
+    await fs.writeFile(
+      path.join(root, "files", "macro.txt"),
+      "#UCW_PRJ_DIR#\\files\\case.ccl\n#UCW_EXE_DIR#\\bin\\tool.exe\n",
+      "utf8",
+    );
+    const adapter = createLocalExecutionAdapter({
+      writableRoot: root,
+      softwareDirectory: software,
+    });
+
+    await adapter.prepareRunWorkspace?.();
+    assert.equal(
+      await fs.readFile(path.join(root, "files", "macro.txt"), "utf8"),
+      `${root}\\files\\case.ccl\n${software}\\bin\\tool.exe\n`,
+    );
+
+    const result = await adapter.runProgram({
+      mode: "direct",
+      program: process.execPath,
+      args: ["-e", "process.exit(0)"],
+      cwd: software,
+    });
+    assert.equal(result.status, "completed");
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(software, { recursive: true, force: true });
+  }
+});

@@ -1,7 +1,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { assertInsideRoot } from "../../electron/projectPaths.js";
+import {
+  assertInsideRoot,
+  isInsideRoot,
+} from "../../electron/projectPaths.js";
 import { runProgram } from "../../electron/processRunner.js";
+import { prepareProjectRunWorkspace } from "../../electron/runWorkspace.js";
 import type {
   ProjectExecutionAdapter,
   ProjectProgramRequest,
@@ -10,6 +14,7 @@ import type {
 
 export interface LocalExecutionAdapterOptions {
   writableRoot?: string;
+  softwareDirectory?: string;
 }
 
 function isMissingFileError(error: unknown): boolean {
@@ -26,6 +31,9 @@ export function createLocalExecutionAdapter(
 ): ProjectExecutionAdapter {
   const writableRoot = options.writableRoot
     ? path.resolve(options.writableRoot)
+    : null;
+  const softwareDirectory = options.softwareDirectory
+    ? path.resolve(options.softwareDirectory)
     : null;
   return {
     async readFile(filePath) {
@@ -68,8 +76,23 @@ export function createLocalExecutionAdapter(
       }
       return written;
     },
+    async prepareRunWorkspace() {
+      if (writableRoot) {
+        await prepareProjectRunWorkspace(writableRoot, {
+          softwareDirectory: softwareDirectory ?? undefined,
+        });
+      }
+    },
     async runProgram(request) {
-      if (request.cwd && writableRoot) {
+      if (
+        request.cwd &&
+        writableRoot &&
+        !isInsideRoot(path.resolve(request.cwd), writableRoot) &&
+        !(
+          softwareDirectory &&
+          isInsideRoot(path.resolve(request.cwd), softwareDirectory)
+        )
+      ) {
         assertInsideRoot(
           path.resolve(request.cwd),
           writableRoot,

@@ -8,6 +8,16 @@ interface DesktopFilePayload {
   modifiedAt: number;
 }
 
+interface DesktopAwcArchivePayload {
+  sourcePath: string;
+  name: string;
+  entries: Array<{
+    path: string;
+    content: string;
+    size: number;
+  }>;
+}
+
 interface DesktopRunResult {
   status: "completed" | "failed";
   exitCode: number | null;
@@ -22,6 +32,7 @@ interface ProgramStudioApi {
   isDesktop: true;
   selectFiles: () => Promise<DesktopFilePayload[]>;
   readFiles: (filePaths: string[]) => Promise<DesktopFilePayload[]>;
+  openAwcProject: () => Promise<DesktopAwcArchivePayload | null>;
   writeFiles: (
     files: Array<{ path: string; content: string }>,
   ) => Promise<string[]>;
@@ -36,7 +47,10 @@ interface ProgramStudioApi {
   openDefaultProject: () => Promise<unknown>;
   createRunWorkspace: (
     projectPath: string,
-  ) => Promise<{ path: string }>;
+  ) => Promise<{ path: string; softwareDirectory?: string }>;
+  prepareRunWorkspace: (
+    runPath: string,
+  ) => Promise<{ path: string; softwareDirectory?: string }>;
   runProgram: (request: {
     mode?: "direct" | "shell";
     program: string;

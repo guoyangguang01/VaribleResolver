@@ -146,6 +146,7 @@ export const autoPositionLocatorStrategy: LocatorStrategy<"autoPosition"> = {
         startColumnIndex: locator.startColumnIndex,
         endRowIndex: locator.endRowIndex,
         endColumnIndex: locator.endColumnIndex,
+        tokenRange: locator.tokenRange,
       },
     };
   },

@@ -99,7 +99,6 @@ export function SourceWorkspace({
               <FileIcon />
             </span>
             <strong>新建或打开工程</strong>
-            <p>创建空白工程，或导入文本文件并绑定输入输出参数。</p>
             <div className="empty-actions">
               <button onClick={onNewProject} type="button">
                 <AddIcon />
@@ -127,7 +126,7 @@ export function SourceWorkspace({
         <div>
           <span>当前选区</span>
           <strong title={selectedText}>
-            {selectedText || "在编辑器中拖选要定位的内容"}
+            {selectedText || "未选择"}
           </strong>
         </div>
         {(editingBinding || locatedBinding) && (

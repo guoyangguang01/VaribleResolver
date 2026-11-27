@@ -12,6 +12,10 @@ import {
   type LaunchLocator,
 } from "./launcher.ts";
 import { isLocatorKind } from "./locators/registry.ts";
+import {
+  expandRuntimePathMacros,
+  hasRuntimePathMacro,
+} from "./runtimePathMacros.ts";
 import { restoreSourceLineEndings } from "./variables.ts";
 
 export const PROJECT_SCHEMA = "program-studio-folder-project";
@@ -167,18 +171,6 @@ function replaceFilePaths(
   return result;
 }
 
-function expandProjectDirectoryMacro(
-  value: string,
-  projectDirectory: string | null,
-  mode: "edit" | "run",
-): string {
-  if (mode !== "run" || !projectDirectory) return value;
-  const nativeProjectPath = projectDirectory.includes("\\")
-    ? projectDirectory.replace(/\//g, "\\")
-    : projectDirectory.replace(/\\/g, "/");
-  return value.replaceAll("#UCW_PRJ_DIR#", nativeProjectPath);
-}
-
 const FILE_ROLES = new Set<ProjectFileRole>([
   "input",
   "output-reference",
@@ -248,7 +240,7 @@ function fileStemFromPath(value: string): string {
 
 function packagedWorkingDirectory(snapshot: ProjectSnapshot): string {
   const configured = snapshot.workingDirectory.trim();
-  return /^#UCW_PRJ_DIR#(?:[\\/]|$)/i.test(configured)
+  return /^#UCW_(?:PRJ|EXE)_DIR#(?:[\\/]|$)/i.test(configured)
     ? configured
     : "files";
 }
@@ -651,11 +643,20 @@ export function serializeProjectFolder(
     files,
     modules,
   };
+  const keepsPackagedFilePaths =
+    /^#UCW_(?:PRJ|EXE)_DIR#(?:[\\/]|$)/i.test(
+      snapshot.workingDirectory.trim(),
+    ) ||
+    hasRuntimePathMacro(snapshot.arguments);
   const pathReplacements = new Map(
-    snapshot.files.map((file, index) => [
-      file.path,
-      files[index].path.replace(/^files\//, ""),
-    ]),
+    snapshot.files.flatMap((file, index) =>
+      isAbsolutePath(file.path) || !keepsPackagedFilePaths
+        ? [[
+            file.path,
+            files[index].path.replace(/^files\//, ""),
+          ] as const]
+        : [],
+    ),
   );
   return {
     folderName,
@@ -683,6 +684,7 @@ export function serializeProjectFolder(
 
 export interface ParseProjectFolderOptions {
   mode?: "edit" | "run";
+  softwareDirectory?: string;
 }
 
 export function parseProjectFolder(
@@ -728,6 +730,23 @@ export function parseProjectFolder(
   }
   const rawBindings = payload.parameters.bindings;
   const parseMode = options.mode ?? "edit";
+  const folderPath =
+    typeof payload.folderPath === "string" &&
+    payload.folderPath.trim()
+      ? payload.folderPath
+      : null;
+  const softwareDirectory =
+    parseMode === "run" && options.softwareDirectory?.trim()
+      ? options.softwareDirectory
+      : null;
+  const runtimeDirectories = {
+    projectDirectory: parseMode === "run" ? folderPath : null,
+    softwareDirectory,
+  };
+  const expandRuntimePath = (value: string) =>
+    parseMode === "run"
+      ? expandRuntimePathMacros(value, runtimeDirectories)
+      : value;
   const parsedFileEntries: ProjectFileEntry[] = rawManifest.files.map(
     (entry) => {
       if (!isRecord(entry)) {
@@ -775,11 +794,6 @@ export function parseProjectFolder(
       ];
     }),
   );
-  const folderPath =
-    typeof payload.folderPath === "string" &&
-    payload.folderPath.trim()
-      ? payload.folderPath
-      : null;
   const filePathByProjectPath = new Map<string, string>();
   const runtimePathByProjectPath = new Map<string, string>();
   const files = rawManifest.files.map((entry) => {
@@ -945,11 +959,7 @@ export function parseProjectFolder(
       binding.defaultValue,
       `parameters[${index}].defaultValue`,
     );
-    const runtimeDefaultValue = expandProjectDirectoryMacro(
-      defaultValue,
-      folderPath,
-      parseMode,
-    );
+    const runtimeDefaultValue = expandRuntimePath(defaultValue);
     const module =
       typeof binding.module === "string" && binding.module.trim()
         ? binding.module.trim()
@@ -1016,9 +1026,11 @@ export function parseProjectFolder(
         ? Object.fromEntries(
             Object.entries(payload.launch.environment).map(([key, value]) => [
               key,
-              requiredString(
-                value,
-                `launch.environment.${key}`,
+              expandRuntimePath(
+                requiredString(
+                  value,
+                  `launch.environment.${key}`,
+                ),
               ),
             ]),
           )
@@ -1031,15 +1043,14 @@ export function parseProjectFolder(
     payload.launch.arguments,
     "launch.arguments",
   );
+  const runtimeArguments = expandRuntimePath(storedArguments);
   const launch: ProjectLaunchConfig = {
     mode: launchMode,
-    program: requiredString(payload.launch.program, "launch.program"),
-    arguments: storedArguments.includes("#UCW_PRJ_DIR#")
-      ? expandProjectDirectoryMacro(
-          storedArguments,
-          folderPath,
-          parseMode,
-        )
+    program: expandRuntimePath(
+      requiredString(payload.launch.program, "launch.program"),
+    ),
+    arguments: hasRuntimePathMacro(storedArguments)
+      ? runtimeArguments
       : replaceFilePaths(
           storedArguments,
           runtimePathByProjectPath,
@@ -1049,11 +1060,7 @@ export function parseProjectFolder(
         payload.launch.workingDirectory,
         "launch.workingDirectory",
       );
-      const expanded = expandProjectDirectoryMacro(
-        stored,
-        folderPath,
-        parseMode,
-      );
+      const expanded = expandRuntimePath(stored);
       return parseMode === "run" &&
         folderPath &&
         !isAbsolutePath(expanded)

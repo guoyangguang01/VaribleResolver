@@ -5,22 +5,122 @@ import {
   ipcMain,
   nativeTheme,
 } from "electron";
+import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import yauzl from "yauzl";
 import { assertInsideRoot } from "./projectPaths.js";
 import { runProgram } from "./processRunner.js";
-import { createProjectRunWorkspace } from "./runWorkspace.js";
+import {
+  createProjectRunWorkspace,
+  prepareProjectRunWorkspace,
+} from "./runWorkspace.js";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
+const portableDirectory = process.env.PORTABLE_EXECUTABLE_DIR?.trim();
+const softwareDirectory = portableDirectory
+  ? path.resolve(portableDirectory)
+  : path.dirname(path.resolve(process.execPath));
 
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
+const MAX_AWC_BYTES = 64 * 1024 * 1024;
+const MAX_AWC_ENTRIES = 2000;
 const PROJECT_SCHEMA_VERSION = 5;
+const AWC_TEXT_EXTENSIONS = new Set([
+  ".aw",
+  ".ccl",
+  ".config",
+  ".cse",
+  ".csv",
+  ".ini",
+  ".json",
+  ".py",
+  ".txt",
+  ".wbjn",
+]);
+const AWC_BINARY_EXTENSIONS = new Set([
+  ".bmp",
+  ".dll",
+  ".exe",
+  ".gif",
+  ".ico",
+  ".jpeg",
+  ".jpg",
+  ".pdf",
+  ".png",
+  ".rar",
+  ".7z",
+  ".zip",
+]);
 
 let mainWindow = null;
 let hasUnsavedChanges = false;
 let forceClose = false;
 let closePromptOpen = false;
+
+function wantsProjectCli(arguments_) {
+  return arguments_.some(
+    (argument) =>
+      argument === "--project" ||
+      argument.startsWith("--project=") ||
+      argument === "--set" ||
+      argument.startsWith("--set=") ||
+      argument === "--request" ||
+      argument.startsWith("--request=") ||
+      argument === "--help" ||
+      argument === "-h",
+  );
+}
+
+function projectCliArguments() {
+  const arguments_ = process.argv.slice(1);
+  if (!app.isPackaged && arguments_[0] === ".") {
+    return arguments_.slice(1);
+  }
+  return arguments_;
+}
+
+function projectCliScript() {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, "cli", "run-project.mjs")
+    : path.resolve(currentDirectory, "..", "dist-cli", "run-project.mjs");
+}
+
+function writeProcessOutput(stream, method) {
+  stream.on("data", (chunk) => {
+    try {
+      process[method].write(chunk);
+    } catch {
+      // The external caller may have closed its output pipe.
+    }
+  });
+}
+
+async function runProjectCli(arguments_) {
+  const cliScript = projectCliScript();
+  await fs.access(cliScript);
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [cliScript, ...arguments_], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: "1",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    writeProcessOutput(child.stdout, "stdout");
+    writeProcessOutput(child.stderr, "stderr");
+    child.once("error", (error) => {
+      console.error(`无法启动工程执行工具：${error.message}`);
+      resolve(1);
+    });
+    child.once("close", (exitCode) => {
+      resolve(exitCode ?? 1);
+    });
+  });
+}
 
 function windowBackgroundColor() {
   return nativeTheme.shouldUseDarkColors ? "#14171c" : "#f3f5f7";
@@ -47,6 +147,106 @@ async function readTextFile(filePath) {
     size: stat.size,
     modifiedAt: stat.mtimeMs,
   };
+}
+
+function isAwcTextEntry(fileName) {
+  const normalized = fileName.replace(/\\/g, "/").toLowerCase();
+  const baseName = normalized.slice(normalized.lastIndexOf("/") + 1);
+  if (baseName === "hdc.xml" || baseName === "gsp.xml") return true;
+  if (normalized.includes("/resources/") || normalized.startsWith("resources/")) {
+    return !AWC_BINARY_EXTENSIONS.has(path.extname(baseName));
+  }
+  if (/(^|\/)gsp\/[^/]+$/.test(normalized)) {
+    return !AWC_BINARY_EXTENSIONS.has(path.extname(baseName));
+  }
+  return AWC_TEXT_EXTENSIONS.has(path.extname(baseName));
+}
+
+function readAwcEntries(archivePath) {
+  return new Promise((resolve, reject) => {
+    yauzl.open(
+      archivePath,
+      { lazyEntries: true },
+      (openError, archive) => {
+        if (openError || !archive) {
+          reject(openError ?? new Error("无法打开 ZIP 中央目录。"));
+          return;
+        }
+        const entries = [];
+        let totalBytes = 0;
+        let settled = false;
+        const fail = (error) => {
+          if (settled) return;
+          settled = true;
+          archive.close();
+          reject(error);
+        };
+        archive.on("error", fail);
+        archive.on("entry", (entry) => {
+          const normalizedPath = entry.fileName.replace(/\\/g, "/");
+          if (normalizedPath.endsWith("/")) {
+            archive.readEntry();
+            return;
+          }
+          if (
+            normalizedPath.split("/").includes("..") ||
+            !isAwcTextEntry(normalizedPath)
+          ) {
+            archive.readEntry();
+            return;
+          }
+          if (entries.length >= MAX_AWC_ENTRIES) {
+            fail(new Error(`AWC 文本条目过多：${entries.length}`));
+            return;
+          }
+          if (entry.uncompressedSize > MAX_FILE_BYTES) {
+            fail(new Error(`AWC 条目超过 32 MB：${normalizedPath}`));
+            return;
+          }
+          totalBytes += entry.uncompressedSize;
+          if (totalBytes > MAX_AWC_BYTES) {
+            fail(new Error("AWC 解压后文本超过 64 MB。"));
+            return;
+          }
+          archive.openReadStream(entry, (streamError, stream) => {
+            if (streamError || !stream) {
+              fail(
+                streamError ??
+                  new Error(`无法读取 AWC 条目：${normalizedPath}`),
+              );
+              return;
+            }
+            const chunks = [];
+            stream.on("data", (chunk) => chunks.push(chunk));
+            stream.once("error", fail);
+            stream.once("end", () => {
+              if (settled) return;
+              const buffer = Buffer.concat(chunks);
+              if (!buffer.includes(0)) {
+                entries.push({
+                  path: normalizedPath,
+                  content: buffer.toString("utf8"),
+                  size: buffer.length,
+                });
+              }
+              archive.readEntry();
+            });
+          });
+        });
+        archive.once("end", () => {
+          if (settled) return;
+          settled = true;
+          archive.close();
+          if (entries.length === 0) {
+            reject(new Error("AWC 压缩包中没有可读取的文本文件。"));
+            return;
+          }
+          resolve(entries);
+        });
+        archive.readEntry();
+      },
+    );
+  });
 }
 
 function createWindow() {
@@ -142,6 +342,36 @@ ipcMain.handle("client:select-files", async () => {
 ipcMain.handle("client:read-files", async (_event, filePaths) => {
   if (!Array.isArray(filePaths)) throw new Error("文件路径列表无效。");
   return Promise.all(filePaths.map(readTextFile));
+});
+
+ipcMain.handle("client:open-awc-project", async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "导入 AWC 工程包",
+    buttonLabel: "导入",
+    filters: [
+      { name: "AWC 工程包", extensions: ["awc"] },
+      { name: "ZIP 压缩包", extensions: ["zip"] },
+    ],
+    properties: ["openFile"],
+  });
+  if (result.canceled || !result.filePaths[0]) return null;
+
+  const archivePath = path.resolve(result.filePaths[0]);
+  let entries;
+  try {
+    entries = await readAwcEntries(archivePath);
+  } catch (error) {
+    throw new Error(
+      `无法读取 AWC 压缩包：${
+        error instanceof Error ? error.message : archivePath
+      }`,
+    );
+  }
+  return {
+    sourcePath: archivePath,
+    name: path.basename(archivePath),
+    entries,
+  };
 });
 
 ipcMain.handle("client:write-files", async (_event, files) => {
@@ -347,7 +577,21 @@ ipcMain.handle("client:create-run-workspace", async (_event, projectPath) => {
   if (typeof projectPath !== "string" || !projectPath.trim()) {
     throw new Error("工程目录不能为空。");
   }
-  return createProjectRunWorkspace(path.resolve(projectPath));
+  const workspace = await createProjectRunWorkspace(
+    path.resolve(projectPath),
+  );
+  return { ...workspace, softwareDirectory };
+});
+
+ipcMain.handle("client:prepare-run-workspace", async (_event, runPath) => {
+  if (typeof runPath !== "string" || !runPath.trim()) {
+    throw new Error("运行工作区不能为空。");
+  }
+  const workspace = await prepareProjectRunWorkspace(
+    path.resolve(runPath),
+    { softwareDirectory },
+  );
+  return { ...workspace, softwareDirectory };
 });
 
 ipcMain.handle("client:run-program", async (_event, request) => {
@@ -383,7 +627,20 @@ ipcMain.handle("client:run-program", async (_event, request) => {
   });
 });
 
-app.whenReady().then(() => {
+const cliArguments = projectCliArguments();
+
+app.whenReady().then(async () => {
+  if (wantsProjectCli(cliArguments)) {
+    const exitCode = await runProjectCli(cliArguments).catch((error) => {
+      console.error(
+        error instanceof Error ? error.stack ?? error.message : error,
+      );
+      return 1;
+    });
+    app.exit(exitCode);
+    return;
+  }
+
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

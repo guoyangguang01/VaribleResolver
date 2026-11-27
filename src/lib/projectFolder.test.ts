@@ -164,6 +164,72 @@ test("preserves project directory macros in edit mode and expands them at runtim
   );
 });
 
+test("keeps software and project directory macros distinct", () => {
+  const project = JSON.parse(
+    JSON.stringify(sampleProject()),
+  ) as ProjectFolderPayload & {
+    parameters: { bindings: Array<Record<string, unknown>> };
+  };
+  project.launch.program = "#UCW_EXE_DIR#\\solver.exe";
+  project.launch.arguments =
+    '--tool "#UCW_EXE_DIR#/bin/solver.exe" --case "#UCW_PRJ_DIR#/files/CFX1.ccl"';
+  project.launch.workingDirectory = "#UCW_EXE_DIR#\\work";
+  project.parameters.bindings[0].defaultValue =
+    "#UCW_EXE_DIR#\\configs\\CFX1.ccl";
+
+  const editProject = parseProjectFolder(project);
+  assert.equal(editProject.launch.program, "#UCW_EXE_DIR#\\solver.exe");
+  assert.equal(
+    editProject.bindings[0].defaultValue,
+    "#UCW_EXE_DIR#\\configs\\CFX1.ccl",
+  );
+  assert.equal(
+    editProject.launch.workingDirectory,
+    "#UCW_EXE_DIR#\\work",
+  );
+
+  const reserialized = serializeProjectFolder({
+    name: editProject.manifest.name,
+    program: editProject.launch.program,
+    arguments: editProject.launch.arguments,
+    workingDirectory: editProject.launch.workingDirectory,
+    files: editProject.files,
+    bindings: editProject.bindings,
+  });
+  assert.equal(reserialized.launch.program, "#UCW_EXE_DIR#\\solver.exe");
+  assert.equal(
+    reserialized.launch.workingDirectory,
+    "#UCW_EXE_DIR#\\work",
+  );
+
+  const runProject = parseProjectFolder(
+    {
+      ...project,
+      folderPath: "C:\\Generated\\macro-project",
+    },
+    {
+      mode: "run",
+      softwareDirectory: "D:\\Program Studio",
+    },
+  );
+  assert.equal(
+    runProject.launch.program,
+    "D:\\Program Studio\\solver.exe",
+  );
+  assert.equal(
+    runProject.launch.arguments,
+    '--tool "D:\\Program Studio/bin/solver.exe" --case "C:\\Generated\\macro-project/files/CFX1.ccl"',
+  );
+  assert.equal(
+    runProject.launch.workingDirectory,
+    "D:\\Program Studio\\work",
+  );
+  assert.equal(
+    runProject.bindings[0].defaultValue,
+    "D:\\Program Studio\\configs\\CFX1.ccl",
+  );
+});
+
 test("normalizes project file contents in memory without changing the payload", () => {
   const project = sampleProject();
   project.files[0].content = "Total Time = 0.04 [s]\r\n";

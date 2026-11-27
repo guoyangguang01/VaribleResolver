@@ -36,23 +36,83 @@ function NumberField({
 }
 
 function AutoLocatorFields(props: LocatorFieldProps) {
+  const values = props.values;
+  const tokenRange = values.tokenRange;
   return (
-    <div className="runner-mode-grid">
-      <NumberField {...props} field="startRowIndex" label="起始行" min={1} />
-      <NumberField
-        {...props}
-        field="startColumnIndex"
-        label="起始列"
-        min={0}
-      />
-      <NumberField {...props} field="endRowIndex" label="结束行" min={1} />
-      <NumberField
-        {...props}
-        field="endColumnIndex"
-        label="结束列"
-        min={0}
-      />
-    </div>
+    <>
+      <div className="runner-mode-grid">
+        <label className="runner-field">
+          <span>起始行</span>
+          <input
+            aria-label="自动定位起始行"
+            className="runner-locator-readonly"
+            readOnly
+            value={values.startRowIndex ?? 1}
+          />
+        </label>
+        <label className="runner-field">
+          <span>起始列</span>
+          <input
+            aria-label="自动定位起始列"
+            className="runner-locator-readonly"
+            readOnly
+            value={values.startColumnIndex ?? 0}
+          />
+        </label>
+        <label className="runner-field">
+          <span>结束行</span>
+          <input
+            aria-label="自动定位结束行"
+            className="runner-locator-readonly"
+            readOnly
+            value={values.endRowIndex ?? values.startRowIndex ?? 1}
+          />
+        </label>
+        <label className="runner-field">
+          <span>结束列</span>
+          <input
+            aria-label="自动定位结束列"
+            className="runner-locator-readonly"
+            readOnly
+            value={
+              values.endColumnIndex ?? values.startColumnIndex ?? 0
+            }
+          />
+        </label>
+      </div>
+      <div
+        aria-label="自动定位 Token 信息"
+        className="runner-auto-token-info"
+      >
+        <strong>Token 信息</strong>
+        {tokenRange ? (
+          <dl>
+            <div>
+              <dt>Token 数量</dt>
+              <dd>{tokenRange.tokenCount}</dd>
+            </div>
+            <div>
+              <dt>起始 Token</dt>
+              <dd>{tokenRange.startTokenIndex}</dd>
+            </div>
+            <div>
+              <dt>起始偏移</dt>
+              <dd>{tokenRange.startOffsetFromTokenStart}</dd>
+            </div>
+            <div>
+              <dt>结束 Token</dt>
+              <dd>{tokenRange.endTokenIndex}</dd>
+            </div>
+            <div>
+              <dt>结束偏移</dt>
+              <dd>{tokenRange.endOffsetFromTokenEnd}</dd>
+            </div>
+          </dl>
+        ) : (
+          <small>当前选区为跨行范围，没有可用的 Token 信息。</small>
+        )}
+      </div>
+    </>
   );
 }
 

@@ -16,6 +16,7 @@ import {
   type LaunchFile,
   type OutputExtraction,
 } from "./launcher.ts";
+import { expandRuntimePathMacros } from "./runtimePathMacros.ts";
 import { restoreSourceLineEndings } from "./variables.ts";
 
 export interface ProjectExecutionSnapshot {
@@ -64,12 +65,18 @@ export interface ProjectExecutionAdapter {
   writeFiles(
     files: Array<{ path: string; content: string }>,
   ): Promise<unknown>;
+  prepareRunWorkspace?(): Promise<unknown>;
   runProgram(request: ProjectProgramRequest): Promise<ProjectProgramResult>;
 }
 
 export interface ProjectExecutionRequest {
   snapshot: ProjectExecutionSnapshot;
   overrides?: ProjectInputOverride[];
+  projectDirectory?: string;
+  softwareDirectory?: string;
+  onBeforeRun?: (
+    context: ProjectExecutionBeforeRunContext,
+  ) => Promise<void> | void;
   adapter: ProjectExecutionAdapter;
 }
 
@@ -85,6 +92,11 @@ export interface EffectiveInputValue {
 
 export interface ProjectExecutionResult {
   runtime: ProjectProgramResult;
+  inputs: EffectiveInputValue[];
+  outputs: OutputExtraction[];
+}
+
+export interface ProjectExecutionBeforeRunContext {
   inputs: EffectiveInputValue[];
   outputs: OutputExtraction[];
 }
@@ -385,13 +397,13 @@ function prepareInputWrites(
   return { writes, bindings: updatedBindings };
 }
 
-async function readAfterFiles(
-  outputBindings: LaunchBinding[],
+async function captureOutputs(
+  bindings: LaunchBinding[],
   adapter: ProjectExecutionAdapter,
-): Promise<{
-  files: LaunchFile[];
-  readErrors: Map<string, string>;
-}> {
+): Promise<OutputExtraction[]> {
+  const outputBindings = bindings.filter(
+    (binding) => binding.direction === "output",
+  );
   const files: LaunchFile[] = [];
   const readErrors = new Map<string, string>();
   for (const filePath of uniqueBindingPaths(outputBindings)) {
@@ -409,7 +421,14 @@ async function readAfterFiles(
       readErrors.set(filePath, errorMessage(error));
     }
   }
-  return { files, readErrors };
+  return extractOutputBindings(files, outputBindings).map((output) => {
+    const readError = output.filePath
+      ? readErrors.get(output.filePath)
+      : undefined;
+    return readError
+      ? { ...output, value: null, range: null, error: readError }
+      : output;
+  });
 }
 
 export async function executeProjectWithOverrides(
@@ -419,14 +438,62 @@ export async function executeProjectWithOverrides(
     snapshot,
     adapter,
     overrides = [],
+    projectDirectory,
+    softwareDirectory,
   } = request;
   if (!snapshot.program.trim()) {
     throw new ProjectExecutionError("程序路径不能为空。");
   }
 
+  await adapter.prepareRunWorkspace?.();
+  const runtimeDirectories = {
+    projectDirectory,
+    softwareDirectory,
+  };
+  const runtimeSnapshot: ProjectExecutionSnapshot = {
+    ...snapshot,
+    program: expandRuntimePathMacros(
+      snapshot.program,
+      runtimeDirectories,
+    ),
+    arguments: expandRuntimePathMacros(
+      snapshot.arguments,
+      runtimeDirectories,
+    ),
+    workingDirectory: expandRuntimePathMacros(
+      snapshot.workingDirectory,
+      runtimeDirectories,
+    ),
+    environment: snapshot.environment
+      ? Object.fromEntries(
+          Object.entries(snapshot.environment).map(([key, value]) => [
+            key,
+            expandRuntimePathMacros(value, runtimeDirectories),
+          ]),
+        )
+      : undefined,
+    bindings: snapshot.bindings.map((binding) => ({
+      ...binding,
+      defaultValue: expandRuntimePathMacros(
+        binding.defaultValue,
+        runtimeDirectories,
+      ),
+      value: expandRuntimePathMacros(
+        binding.value,
+        runtimeDirectories,
+      ),
+    })),
+  };
+  const expandedOverrides = overrides.map((override) => ({
+    ...override,
+    value: expandRuntimePathMacros(
+      override.value,
+      runtimeDirectories,
+    ),
+  }));
   const resolvedOverrides = resolveInputOverrides(
-    snapshot,
-    overrides,
+    runtimeSnapshot,
+    expandedOverrides,
   );
   const targetPaths = uniqueBindingPaths(
     resolvedOverrides.targets,
@@ -451,26 +518,16 @@ export async function executeProjectWithOverrides(
       );
       continue;
     }
-    const storedFile = snapshotFile(snapshot, filePath);
+    const storedFile = snapshotFile(runtimeSnapshot, filePath);
     if (storedFile) sourceFiles.push(storedFile);
   }
 
-  const effectiveInputs = describeEffectiveInputs(
-    resolvedOverrides.targets,
-    resolvedOverrides.requestedValues,
-    sourceFiles,
-  );
   let prepared;
-  let args: string[];
   try {
     prepared = prepareInputWrites(
       sourceFiles,
       resolvedOverrides.bindings,
       new Set(resolvedOverrides.targets.map(parameterKey)),
-    );
-    args = interpolateArguments(
-      parseCommandArguments(snapshot.arguments),
-      prepared.bindings,
     );
   } catch (error) {
     throw error instanceof ProjectExecutionError
@@ -478,20 +535,70 @@ export async function executeProjectWithOverrides(
       : new ProjectExecutionError(errorMessage(error));
   }
 
-  let runtime: ProjectProgramResult = {
-    status: "failed",
-    exitCode: null,
-    signal: null,
-    error: "程序尚未启动。",
-    stdout: "",
-    stderr: "",
-    durationMs: 0,
-  };
-  let outputs: OutputExtraction[] = [];
   if (prepared.writes.length > 0) {
     await adapter.writeFiles(prepared.writes);
   }
+  try {
+    const finalRequestedValues = resolvedOverrides.requestedValues;
+    const finalResolution = resolveInputReferences(prepared.bindings);
+    const finalResolutionError =
+      [...finalResolution.errors.values()][0];
+    if (finalResolutionError) {
+      throw new ProjectExecutionError(finalResolutionError);
+    }
+    prepared.bindings = prepared.bindings.map((binding) => {
+      if (binding.direction === "output") return binding;
+      const root = finalResolution.roots.get(parameterKey(binding));
+      if (!root) return binding;
+      const rootKey = parameterKey(root);
+      const requestedValue = finalRequestedValues.get(rootKey);
+      if (requestedValue !== undefined) {
+        return { ...binding, value: requestedValue };
+      }
+      return rootKey === parameterKey(binding)
+        ? binding
+        : { ...binding, value: root.value };
+    });
+    const args = interpolateArguments(
+      parseCommandArguments(runtimeSnapshot.arguments),
+      prepared.bindings,
+    );
+    const effectiveInputs = describeEffectiveInputs(
+      resolvedOverrides.targets,
+      finalRequestedValues,
+      sourceFiles,
+    );
+    const outputsBefore = extractOutputBindings(
+      runtimeSnapshot.files,
+      prepared.bindings,
+    );
+    await request.onBeforeRun?.({
+      inputs: effectiveInputs,
+      outputs: outputsBefore,
+    });
+    return await runPreparedProject(
+      runtimeSnapshot,
+      adapter,
+      prepared.bindings,
+      args,
+      effectiveInputs,
+    );
+  } catch (error) {
+    throw error instanceof ProjectExecutionError
+      ? error
+      : new ProjectExecutionError(errorMessage(error));
+  }
+}
+
+async function runPreparedProject(
+  snapshot: ProjectExecutionSnapshot,
+  adapter: ProjectExecutionAdapter,
+  bindings: LaunchBinding[],
+  args: string[],
+  effectiveInputs: EffectiveInputValue[],
+): Promise<ProjectExecutionResult> {
   const startedAt = Date.now();
+  let runtime: ProjectProgramResult;
   try {
     runtime = await adapter.runProgram({
       mode: snapshot.launchMode ?? "direct",
@@ -512,23 +619,7 @@ export async function executeProjectWithOverrides(
     };
   }
 
-  const after = await readAfterFiles(
-    snapshot.bindings.filter(
-      (binding) => binding.direction === "output",
-    ),
-    adapter,
-  );
-  outputs = extractOutputBindings(
-    after.files,
-    snapshot.bindings,
-  ).map((output) => {
-    const readError = output.filePath
-      ? after.readErrors.get(output.filePath)
-      : undefined;
-    return readError
-      ? { ...output, value: null, range: null, error: readError }
-      : output;
-  });
+  const outputs = await captureOutputs(bindings, adapter);
 
   return {
     runtime,

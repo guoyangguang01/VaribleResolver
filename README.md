@@ -7,6 +7,7 @@ Program Studio 是一个 Electron 桌面客户端，用于把本机文件导入�
 - 专业桌面工作台布局：左侧资源/参数树、中间源码编辑器、右侧参数属性/启动配置/定位规则检查器，以及默认折叠的底部运行输出，可拖拽调整。
 - 亮色、暗色和跟随系统三种主题，编辑器与界面主题同步。
 - 通过系统文件选择器读取本机文件内容，并统一复制到工程的固定 `files/` 目录。
+- 支持将 `.awc`（ZIP 容器）导入为 Program Studio 工程，保留参数方向、类型、默认值、模块和定位坐标。
 - 导入文件不保留来源路径，文件名在工程内大小写不敏感唯一。
 - 自动、固定长度、分段、起始列、整行、多行、不定行、JSON、XML 和模式匹配等定位模式。
 - 参数树按模块和输入/输出分类，属性面板支持文本、数值、布尔和路径四种参数类型。
@@ -37,6 +38,19 @@ npm run dev
 ```bash
 npm run default:create
 ```
+
+## 导入 AWC
+
+在工具栏点击“导入 AWC”，选择 `.awc` 文件后，客户端会读取压缩包中的：
+
+- `hdc.xml`：参数名称、方向、类型和默认值。
+- `GSP/GSP.xml`：启动程序、启动参数和工作目录。
+- `GSP/*.config`：每个模块产生的文件及其参数行列定位。
+- 生成的 CCL、CSE、Python、Workbench 脚本和文本资源。
+
+转换结果会作为未保存工程打开。确认参数后使用“保存”或“另存为”创建自包含工程目录。转换器会把 AWC 的 `GSP/`、`result/` 和资源路径改为 `#UCW_PRJ_DIR#/files/...`，避免保留制作机器的绝对路径。AWC 中的预览图片和二进制结果不参与参数工程定义，运行程序会按转换后的输出路径重新生成。
+
+详细转换规则见 [AWC 导入](docs/awc-import.md)。
 
 常用快捷键：
 
@@ -79,6 +93,8 @@ UI 测试直接启动 Electron，覆盖桌面路径读写、工程打开保存�
 
 `project:run` 读取目录式工程，按 `文件名.参数名` 复合主键覆盖输入值，为本次执行创建独立运行工作区并输出 JSON 报告。工程定义和来源文件不会作为本次运行的可写目标。
 
+源码环境可以直接调用：
+
 ```bash
 npm run project:run -- \
   --project "D:\Projects\MyProject" \
@@ -87,30 +103,28 @@ npm run project:run -- \
   --set "自由参数.材料=steel"
 ```
 
+安装或解压后的 Program Studio 也支持相同调用。存在 `--project`、`--set`、`--request` 或 `--help` 参数时，程序以无窗口 CLI 模式运行；否则正常打开桌面客户端。
+
+```powershell
+& "C:\Program Files\Program Studio\Program Studio.exe" `
+  --project "D:\Projects\MyProject" `
+  --set "CFX1.入口温度=550" `
+  --set "自由参数.材料=steel"
+```
+
+外部程序可以读取标准输出的 JSON 报告，并以进程退出码判断成功或失败。CLI 退出码 `0` 表示执行成功，非 `0` 表示参数、工程或程序执行失败。
+
 `--set` 可以重复传入。文件名可以带扩展名，也可以省略。需要一次提交多个覆盖值时，使用标准运行请求文件：
 
 ```json
 {
   "schema": "program-studio-run-request",
-  "schemaVersion": 2,
-  "overrides": [
-    {
-      "selector": {
-        "type": "parameter",
-        "fileName": "CFX1",
-        "parameterName": "入口温度"
-      },
-      "value": "20"
-    },
-    {
-      "selector": {
-        "type": "parameter",
-        "fileName": "case.ccl",
-        "parameterName": "求解时间"
-      },
-      "value": "550"
-    }
-  ]
+  "schemaVersion": 3,
+  "overrides": {
+    "CFX1.入口温度": "550",
+    "case.ccl.求解时间": "20",
+    "自由参数.材料": "steel"
+  }
 }
 ```
 
@@ -122,6 +136,7 @@ npm run project:run -- \
 
 - 只处理请求中指定的覆盖目标，不扫描或写回未覆盖输入。
 - 参数主键是 `文件名 + 参数名`；不同文件允许使用相同参数名。
+- v3 使用 `文件名.参数名` 全限定名称作为 `overrides` 对象键；同时兼容使用 `selector` 数组的 v2 请求。
 - 输出本次实际覆盖值、程序运行结果和本次提取到的输出参数值。
 工程生成时会复制绑定文件，并把启动参数中的文件路径映射到工程定义。执行工具再把工程定义复制到固定 `run/` 目录，每次运行前清空并覆盖上一次运行内容。
 
@@ -143,6 +158,8 @@ MyProject/
     launch.json
     parameters.json
     outputs.json
+    parameter-values-before.json
+    parameter-values-after.json
     files/
 ```
 
@@ -152,10 +169,16 @@ MyProject/
 - `outputs.json`：参考输出文件、实际运行路径、必需性和 seed 策略。
 - `files/`：工程引用的全部文件内容，固定平铺且不保留来源目录。
 - `run/`：本机当前运行状态，不属于可分发的工程定义；每次运行前整体覆盖。
+- `run/parameter-values-before.json` 和 `run/parameter-values-after.json`：分别记录每个输入、输出参数在运行前后的值、错误和运行状态。
 
 工程定义只支持当前 `schemaVersion: 5`。参考输出默认 `seed: "never"`，不会作为运行时输出复制。
 
-路径参数和工程文本可以保留 `#UCW_PRJ_DIR#`。该宏只在运行时替换为当前 `run/` 工作区的绝对路径，工程配置本身不会固化为本机路径。
+路径参数和工程文本可以保留两个彼此独立的路径宏：
+
+- `#UCW_PRJ_DIR#`：只在运行时替换为当前 `run/` 工程工作区的绝对路径。
+- `#UCW_EXE_DIR#`：只在运行时替换为 Program Studio 可执行文件所在目录的绝对路径；便携版取便携程序所在目录。
+
+工程配置本身不会固化为本机路径，软件路径也不会被误当作工程路径处理。
 
 ## 文档
 

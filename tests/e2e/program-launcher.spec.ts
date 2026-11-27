@@ -122,6 +122,24 @@ test("creates input and output bindings from the editor context menu", async ({
   const defaultValue = runner.getByLabel("参数默认值");
   await expect(defaultValue).toHaveValue("initial");
   await defaultValue.fill("changed");
+  await runner
+    .getByRole("button", { name: "修改 initial 定位" })
+    .click();
+  await expect(runner.getByLabel("自动定位起始行")).toHaveAttribute(
+    "readonly",
+    "",
+  );
+  await expect(runner.getByLabel("自动定位起始列")).toHaveAttribute(
+    "readonly",
+    "",
+  );
+  await expect(runner.getByLabel("自动定位 Token 信息")).toContainText(
+    "Token 数量",
+  );
+  await expect(runner.getByLabel("自动定位 Token 信息")).toContainText(
+    "起始 Token",
+  );
+  await runner.getByRole("button", { name: "取消" }).click();
   await expect(
     runner.getByRole("button", { name: "写回输入" }),
   ).toHaveCount(0);
@@ -678,6 +696,219 @@ test("loads and saves a folder project with files and launch configuration", asy
   expect(await fs.readFile(sourceFile, "utf8")).toBe("VALUE: 42\n");
 });
 
+test("shows runtime parameters and records before and after values", async ({
+  page,
+  electronApp,
+}) => {
+  const root = await fs.mkdtemp(
+    path.join(os.tmpdir(), "program-studio-run-parameters-"),
+  );
+  const projectDirectory = path.join(root, "RunParameters");
+  const filesDirectory = path.join(projectDirectory, "files");
+  await fs.mkdir(filesDirectory, { recursive: true });
+  await fs.writeFile(
+    path.join(filesDirectory, "input.txt"),
+    "temperature = 10\n",
+    "utf8",
+  );
+  await fs.writeFile(
+    path.join(filesDirectory, "report.txt"),
+    "maximum = 0\n",
+    "utf8",
+  );
+  await fs.writeFile(
+    path.join(filesDirectory, "alias.txt"),
+    "temperature = 10\n",
+    "utf8",
+  );
+  await fs.writeFile(
+    path.join(filesDirectory, "runner.cjs"),
+    [
+      'const fs = require("node:fs");',
+      'const input = fs.readFileSync("input.txt", "utf8");',
+      "const value = Number(input.match(/([0-9.]+)/)[1]) + 5;",
+      'fs.writeFileSync("report.txt", `maximum = ${value}\\n`, "utf8");',
+      'fs.writeFileSync("input.txt", "temperature = 99\\n", "utf8");',
+    ].join("\n"),
+    "utf8",
+  );
+  await writeJson(path.join(projectDirectory, "project.json"), {
+    schema: "program-studio-folder-project",
+    schemaVersion: 5,
+    name: "运行参数记录",
+    createdAt: "2026-11-12T00:00:00.000Z",
+    updatedAt: "2026-11-12T00:00:00.000Z",
+    launchFile: "launch.json",
+    parameterFile: "parameters.json",
+    outputFile: "outputs.json",
+    modules: [
+      {
+        name: "input",
+        files: ["files/input.txt", "files/alias.txt"],
+        order: 1,
+      },
+      {
+        name: "report",
+        files: ["files/report.txt"],
+        order: 2,
+      },
+      {
+        name: "runner",
+        files: ["files/runner.cjs"],
+        order: 3,
+      },
+    ],
+    files: [
+      { path: "files/input.txt", roles: ["input"] },
+      { path: "files/alias.txt", roles: ["input"] },
+      { path: "files/report.txt", roles: ["output-reference"] },
+      { path: "files/runner.cjs", roles: ["program-entry"] },
+    ],
+  });
+  await writeJson(path.join(projectDirectory, "launch.json"), {
+    mode: "direct",
+    program: process.execPath,
+    arguments: "runner.cjs",
+    workingDirectory: "files",
+  });
+  await writeJson(path.join(projectDirectory, "parameters.json"), {
+    bindings: [
+      {
+        name: "温度",
+        module: "input",
+        direction: "input",
+        filePath: "files/input.txt",
+        locator: {
+          kind: "pattern",
+          pattern: "temperature\\s*=\\s*([0-9.]+)",
+          flags: "",
+          captureGroup: 1,
+          occurrence: 0,
+        },
+        parameterType: "number",
+        defaultValue: "10",
+        unit: "",
+        description: "",
+      },
+      {
+        name: "温度引用",
+        module: "input",
+        direction: "input",
+        filePath: "files/alias.txt",
+        inputReference: "@input[In].温度",
+        locator: {
+          kind: "pattern",
+          pattern: "temperature\\s*=\\s*([0-9.]+)",
+          flags: "",
+          captureGroup: 1,
+          occurrence: 0,
+        },
+        parameterType: "number",
+        defaultValue: "@input[In].温度",
+        unit: "",
+        description: "",
+      },
+      {
+        name: "最大值",
+        module: "report",
+        direction: "output",
+        filePath: "files/report.txt",
+        outputName: "report",
+        locator: {
+          kind: "pattern",
+          pattern: "maximum\\s*=\\s*([0-9.]+)",
+          flags: "",
+          captureGroup: 1,
+          occurrence: 0,
+        },
+        parameterType: "number",
+        defaultValue: "0",
+        unit: "",
+        description: "",
+      },
+    ],
+  });
+  await writeJson(path.join(projectDirectory, "outputs.json"), {
+    outputs: [
+      {
+        name: "report",
+        referenceFile: "files/report.txt",
+        runtimePath: "files/report.txt",
+        required: true,
+        seed: "never",
+        discovery: { type: "path" },
+      },
+    ],
+  });
+  await electronApp.evaluate(({ dialog }, directory) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [directory],
+    });
+  }, projectDirectory);
+
+  const runner = page.locator("#program-runner");
+  await runner
+    .locator(".runner-project-actions")
+    .getByRole("button", { name: "打开工程" })
+    .click();
+  await runner.getByRole("button", { name: "运行程序" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "运行参数" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("准备运行");
+  await expect(dialog.getByRole("tab", { name: "输入 1" })).toBeVisible();
+  await expect(dialog).not.toContainText("温度引用");
+  await expect(dialog).toContainText("input");
+  await expect(dialog).toContainText("report");
+  await expect(dialog).toContainText("温度");
+  await expect(dialog).toContainText("最大值");
+  await expect(dialog.getByLabel("当前值 温度")).toHaveValue("10");
+  await dialog.getByLabel("当前值 温度").fill("12");
+  await dialog.getByRole("button", { name: "开始运行" }).click();
+  await expect(dialog).toContainText("本次运行完成", {
+    timeout: 15_000,
+  });
+  await expect(dialog).toContainText("17");
+  await expect(dialog.getByLabel("当前值 温度")).toHaveValue("12");
+  const execution = dialog.getByLabel("运行执行信息");
+  await expect(execution).toContainText("启动命令");
+  await expect(execution).toContainText("退出码");
+  await expect(execution).toContainText("耗时");
+  await expect(execution).toContainText("标准输出");
+  await expect(execution).toContainText("标准错误");
+  await dialog
+    .getByRole("button", { name: "关闭", exact: true })
+    .click();
+
+  const runDirectory = path.join(projectDirectory, "run");
+  const before = JSON.parse(
+    await fs.readFile(
+      path.join(runDirectory, "parameter-values-before.json"),
+      "utf8",
+    ),
+  );
+  const after = JSON.parse(
+    await fs.readFile(
+      path.join(runDirectory, "parameter-values-after.json"),
+      "utf8",
+    ),
+  );
+  expect(before.parameters).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ name: "温度", value: "12" }),
+      expect.objectContaining({ name: "最大值", value: "0" }),
+    ]),
+  );
+  expect(after.parameters).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ name: "温度", value: "12" }),
+      expect.objectContaining({ name: "最大值", value: "17" }),
+    ]),
+  );
+  await fs.rm(root, { recursive: true, force: true });
+});
+
 test("switches themes and persists the preference", async ({ page }) => {
   await page.evaluate(() => localStorage.removeItem("program-studio-theme"));
   await page.reload();
@@ -818,7 +1049,11 @@ test("adapts the workspace controls at the minimum desktop width", async ({
     getComputedStyle(element).getPropertyValue("--explorer-width").trim(),
   );
   await explorerResizer.focus();
-  await explorerResizer.press("ArrowRight");
+  await explorerResizer.press(
+    Number.parseFloat(widthBefore) >= 360
+      ? "ArrowLeft"
+      : "ArrowRight",
+  );
   await expect
     .poll(() =>
       runner.evaluate((element) =>

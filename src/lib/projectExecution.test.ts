@@ -105,7 +105,9 @@ class MemoryAdapter implements ProjectExecutionAdapter {
   readonly files = new Map<string, string>();
   readonly requests: ProjectProgramRequest[] = [];
   readonly writtenSnapshots: Array<Map<string, string>> = [];
+  readonly prepareSnapshots: Array<Map<string, string>> = [];
   readonly readPaths: string[] = [];
+  onPrepare: (() => void) | null = null;
   runResult: ProjectProgramResult = {
     status: "completed",
     exitCode: 0,
@@ -146,12 +148,148 @@ class MemoryAdapter implements ProjectExecutionAdapter {
     return files.map((file) => file.path);
   }
 
+  async prepareRunWorkspace() {
+    this.onPrepare?.();
+    this.prepareSnapshots.push(new Map(this.files));
+    for (const [filePath, content] of this.files) {
+      this.files.set(
+        filePath,
+        content.replaceAll(
+          "#UCW_PRJ_DIR#",
+          "C:\\generated\\run",
+        ),
+      );
+    }
+  }
+
   async runProgram(request: ProjectProgramRequest) {
     this.requests.push(request);
     await this.onRun?.(request);
     return this.runResult;
   }
 }
+
+test("expands parameter paths before locator writes and before validation", async () => {
+  const inputPath = "C:\\generated\\run\\files\\input.txt";
+  const inputFile = createLaunchFile(
+    inputPath,
+    "script = old\n",
+  );
+  const binding = {
+    ...createBindingFromLocator(
+      inputFile,
+      createLocatorForMode("fixedLength", {
+        startRowIndex: 1,
+        startColumnIndex: 9,
+        endRowIndex: 1,
+        endColumnIndex: 12,
+      }),
+      "input",
+      "脚本",
+    ),
+    parameterType: "path" as const,
+  };
+  const adapter = new MemoryAdapter([
+    [inputPath, "script = old\n"],
+  ]);
+  const events: string[] = [];
+  adapter.onPrepare = () => {
+    events.push("prepare");
+  };
+  adapter.onRun = () => {
+    events.push("run");
+  };
+
+  await executeProjectWithOverrides({
+    snapshot: {
+      program: "C:\\solver.exe",
+      arguments: '--script "@input[In].脚本"',
+      workingDirectory: "C:\\generated\\run",
+      files: [inputFile],
+      bindings: [binding],
+    },
+    overrides: [
+      {
+        fileName: "input.txt",
+        parameterName: "脚本",
+        value: "#UCW_PRJ_DIR#\\files\\case.ccl",
+      },
+    ],
+    projectDirectory: "C:\\generated\\run",
+    onBeforeRun: ({ inputs }) => {
+      events.push("before");
+      assert.equal(adapter.requests.length, 0);
+      assert.equal(
+        adapter.files.get(inputPath),
+        "script = C:\\generated\\run\\files\\case.ccl\n",
+      );
+      assert.equal(inputs[0].effectiveValue, "C:\\generated\\run\\files\\case.ccl");
+    },
+    adapter,
+  });
+
+  assert.deepEqual(events, ["prepare", "before", "run"]);
+  assert.equal(adapter.prepareSnapshots.length, 1);
+  assert.equal(
+    adapter.prepareSnapshots[0].get(inputPath),
+    "script = old\n",
+  );
+  assert.equal(
+    adapter.files.get(inputPath),
+    "script = C:\\generated\\run\\files\\case.ccl\n",
+  );
+  assert.deepEqual(adapter.requests[0].args, [
+    "--script",
+    "C:\\generated\\run\\files\\case.ccl",
+  ]);
+});
+
+test("expands software and project directory macros to different roots", async () => {
+  const snapshot = buildSnapshot();
+  snapshot.program = "#UCW_EXE_DIR#\\bin\\solver.exe";
+  snapshot.arguments =
+    '--config @input[In].压力 --tool "#UCW_EXE_DIR#\\tools\\helper.exe" --case "#UCW_PRJ_DIR#\\files\\case.ccl"';
+  snapshot.workingDirectory = "#UCW_EXE_DIR#\\work";
+  snapshot.bindings[0] = {
+    ...snapshot.bindings[0],
+    parameterType: "path",
+  };
+  const adapter = new MemoryAdapter([
+    [INPUT_PATH, "pressure = 10\n"],
+    [OUTPUT_PATH, "result = 20\n"],
+  ]);
+
+  await executeProjectWithOverrides({
+    snapshot,
+    overrides: [
+      {
+        fileName: "input.txt",
+        parameterName: "压力",
+        value: "#UCW_EXE_DIR#\\configs\\case.ccl",
+      },
+    ],
+    projectDirectory: "C:\\generated\\run",
+    softwareDirectory: "D:\\Program Studio",
+    adapter,
+  });
+
+  assert.equal(
+    adapter.requests[0].program,
+    "D:\\Program Studio\\bin\\solver.exe",
+  );
+  assert.equal(
+    adapter.requests[0].cwd,
+    "D:\\Program Studio\\work",
+  );
+  assert.deepEqual(adapter.requests[0].args, [
+    "--config",
+    "D:\\Program Studio\\configs\\case.ccl",
+    "--tool",
+    "D:\\Program Studio\\tools\\helper.exe",
+    "--case",
+    "C:\\generated\\run\\files\\case.ccl",
+  ]);
+});
 
 test("applies an input override by file and parameter name", async () => {
   const adapter = new MemoryAdapter([

@@ -116,6 +116,7 @@ export interface LocatorModeValues {
   startColumnIndex?: number;
   endRowIndex?: number;
   endColumnIndex?: number;
+  tokenRange?: AutoTokenRange;
   separator?: string;
   fieldIndex?: number;
   startMarker?: string;
