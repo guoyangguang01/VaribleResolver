@@ -1,5 +1,9 @@
-import type { RefObject } from "react";
-import type { ResolvedTheme, ThemePreference } from "../../lib/theme";
+import {
+  useEffect,
+  useRef,
+  type RefObject,
+} from "react";
+import type { ThemePreference } from "../../lib/theme";
 import {
   AddIcon,
   FileIcon,
@@ -15,11 +19,12 @@ import {
 interface ProgramToolbarProps {
   commandValid: boolean;
   isDirty: boolean;
+  isDockCollapsed: boolean;
+  isInspectorVisible: boolean;
   isLeftCollapsed: boolean;
   isRunning: boolean;
   projectName: string;
   projectPath: string | null;
-  resolvedTheme: ResolvedTheme;
   themeMenuRef: RefObject<HTMLDetailsElement | null>;
   themePreference: ThemePreference;
   onChangeProjectName: (value: string) => void;
@@ -27,9 +32,14 @@ interface ProgramToolbarProps {
   onNewProject: () => void;
   onOpenProject: () => void;
   onImportAwc: () => void;
+  onImportProjectPackage: () => void;
+  onExportProjectPackage: () => void;
+  onLoadExample: () => void;
   onRun: () => void;
   onSave: () => void;
   onSaveAs: () => void;
+  onResetLayout: () => void;
+  onToggleDock: () => void;
   onToggleInspector: () => void;
   onToggleLeft: () => void;
 }
@@ -37,11 +47,12 @@ interface ProgramToolbarProps {
 export function ProgramToolbar({
   commandValid,
   isDirty,
+  isDockCollapsed,
+  isInspectorVisible,
   isLeftCollapsed,
   isRunning,
   projectName,
   projectPath,
-  resolvedTheme,
   themeMenuRef,
   themePreference,
   onChangeProjectName,
@@ -49,12 +60,60 @@ export function ProgramToolbar({
   onNewProject,
   onOpenProject,
   onImportAwc,
+  onImportProjectPackage,
+  onExportProjectPackage,
+  onLoadExample,
   onRun,
   onSave,
   onSaveAs,
+  onResetLayout,
+  onToggleDock,
   onToggleInspector,
   onToggleLeft,
 }: ProgramToolbarProps) {
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const closeMenus = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        menuRef.current?.contains(event.target)
+      ) {
+        return;
+      }
+      menuRef.current
+        ?.querySelectorAll<HTMLDetailsElement>("details[open]")
+        .forEach((menu) => menu.removeAttribute("open"));
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      menuRef.current
+        ?.querySelectorAll<HTMLDetailsElement>("details[open]")
+        .forEach((menu) => menu.removeAttribute("open"));
+    };
+    window.addEventListener("pointerdown", closeMenus);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("pointerdown", closeMenus);
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, []);
+
+  const runMenuAction = (action: () => void) => {
+    menuRef.current
+      ?.querySelectorAll<HTMLDetailsElement>("details[open]")
+      .forEach((menu) => menu.removeAttribute("open"));
+    action();
+  };
+
+  const closeOtherMenus = (current: HTMLDetailsElement) => {
+    menuRef.current
+      ?.querySelectorAll<HTMLDetailsElement>("details[open]")
+      .forEach((menu) => {
+        if (menu !== current) menu.removeAttribute("open");
+      });
+  };
+
   return (
     <header className="runner-topbar" aria-label="应用工具栏">
       <div className="app-brand-block">
@@ -85,40 +144,7 @@ export function ProgramToolbar({
           {projectPath ?? "尚未保存到工程目录"}
         </span>
       </div>
-      <div className="runner-project-actions">
-        <button
-          aria-label={isLeftCollapsed ? "展开文件面板" : "收起文件面板"}
-          className="toolbar-icon-button"
-          onClick={onToggleLeft}
-          title={isLeftCollapsed ? "展开文件面板" : "收起文件面板"}
-          type="button"
-        >
-          <PanelIcon />
-        </button>
-        <button
-          onClick={onNewProject}
-          title="新建空白工程 (Ctrl+N)"
-          type="button"
-        >
-          <AddIcon />
-          <span>新建工程</span>
-        </button>
-        <button
-          onClick={onOpenProject}
-          title="打开工程目录"
-          type="button"
-        >
-          <FolderIcon />
-          <span>打开工程</span>
-        </button>
-        <button
-          onClick={onImportAwc}
-          title="导入 AWC 工程包"
-          type="button"
-        >
-          <FileIcon />
-          <span>导入 AWC</span>
-        </button>
+      <div className="runner-project-actions" ref={menuRef}>
         <button
           aria-label="保存工程"
           onClick={onSave}
@@ -128,22 +154,137 @@ export function ProgramToolbar({
           <SaveIcon />
           <span>保存</span>
         </button>
-        <button
-          onClick={onSaveAs}
-          title="另存到新的工程目录"
-          type="button"
+        <details
+          className="runner-menu project-menu"
+          onToggle={(event) => {
+            if (event.currentTarget.open) {
+              closeOtherMenus(event.currentTarget);
+            }
+          }}
         >
-          另存为
-        </button>
-        <details className="theme-menu" ref={themeMenuRef}>
-          <summary aria-label="切换主题" title="切换主题">
-            {resolvedTheme === "dark" ? <MoonIcon /> : <SunIcon />}
-            <span>主题</span>
+          <summary aria-label="工程菜单" title="工程操作">
+            <FolderIcon />
+            <span>工程</span>
           </summary>
-          <div className="theme-menu-popover" role="menu">
+          <div
+            className="runner-menu-popover project-menu-popover"
+            role="menu"
+          >
+            <button
+              onClick={() => runMenuAction(onNewProject)}
+              role="menuitem"
+              type="button"
+            >
+              <AddIcon />
+              新建工程
+            </button>
+            <button
+              onClick={() => runMenuAction(onOpenProject)}
+              role="menuitem"
+              type="button"
+            >
+              <FolderIcon />
+              打开工程
+            </button>
+            <button
+              onClick={() => runMenuAction(onLoadExample)}
+              role="menuitem"
+              type="button"
+            >
+              <FileIcon />
+              打开默认测试工程
+            </button>
+            <div className="runner-menu-separator" role="separator" />
+            <button
+              onClick={() => runMenuAction(onImportProjectPackage)}
+              role="menuitem"
+              type="button"
+            >
+              <FileIcon />
+              导入工程包
+            </button>
+            <button
+              onClick={() => runMenuAction(onImportAwc)}
+              role="menuitem"
+              type="button"
+            >
+              <FileIcon />
+              导入 AWC
+            </button>
+            <button
+              onClick={() => runMenuAction(onExportProjectPackage)}
+              role="menuitem"
+              type="button"
+            >
+              <SaveIcon />
+              导出工程包
+            </button>
+            <div className="runner-menu-separator" role="separator" />
+            <button
+              onClick={() => runMenuAction(onSaveAs)}
+              role="menuitem"
+              type="button"
+            >
+              <SaveIcon />
+              另存为
+            </button>
+          </div>
+        </details>
+        <details
+          className="runner-menu view-menu"
+          onToggle={(event) => {
+            if (event.currentTarget.open) {
+              closeOtherMenus(event.currentTarget);
+            }
+          }}
+          ref={themeMenuRef}
+        >
+          <summary aria-label="视图菜单" title="视图与主题">
+            <PanelIcon />
+            <span>视图</span>
+          </summary>
+          <div className="runner-menu-popover view-menu-popover" role="menu">
+            <button
+              aria-checked={!isLeftCollapsed}
+              onClick={() => runMenuAction(onToggleLeft)}
+              role="menuitemcheckbox"
+              type="button"
+            >
+              <PanelIcon />
+              文件面板
+            </button>
+            <button
+              aria-checked={isInspectorVisible}
+              className="inspector-toggle"
+              onClick={() => runMenuAction(onToggleInspector)}
+              role="menuitemcheckbox"
+              type="button"
+            >
+              <PanelIcon />
+              检查器
+            </button>
+            <button
+              aria-checked={!isDockCollapsed}
+              onClick={() => runMenuAction(onToggleDock)}
+              role="menuitemcheckbox"
+              type="button"
+            >
+              <PanelIcon />
+              运行输出
+            </button>
+            <button
+              onClick={() => runMenuAction(onResetLayout)}
+              role="menuitem"
+              type="button"
+            >
+              <PanelIcon />
+              恢复默认布局
+            </button>
+            <div className="runner-menu-separator" role="separator" />
+            <span className="runner-menu-label">主题</span>
             <button
               aria-checked={themePreference === "system"}
-              onClick={() => onChangeTheme("system")}
+              onClick={() => runMenuAction(() => onChangeTheme("system"))}
               role="menuitemradio"
               type="button"
             >
@@ -152,7 +293,7 @@ export function ProgramToolbar({
             </button>
             <button
               aria-checked={themePreference === "light"}
-              onClick={() => onChangeTheme("light")}
+              onClick={() => runMenuAction(() => onChangeTheme("light"))}
               role="menuitemradio"
               type="button"
             >
@@ -161,7 +302,7 @@ export function ProgramToolbar({
             </button>
             <button
               aria-checked={themePreference === "dark"}
-              onClick={() => onChangeTheme("dark")}
+              onClick={() => runMenuAction(() => onChangeTheme("dark"))}
               role="menuitemradio"
               type="button"
             >
@@ -170,15 +311,6 @@ export function ProgramToolbar({
             </button>
           </div>
         </details>
-        <button
-          className="toolbar-icon-button inspector-toggle"
-          onClick={onToggleInspector}
-          title="切换检查器"
-          type="button"
-        >
-          <PanelIcon />
-          <span>检查器</span>
-        </button>
         <button
           className="toolbar-run-button"
           disabled={isRunning || !commandValid}

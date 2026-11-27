@@ -7,6 +7,10 @@ contextBridge.exposeInMainWorld("programStudio", {
     ipcRenderer.invoke("client:read-files", filePaths),
   openAwcProject: () =>
     ipcRenderer.invoke("client:open-awc-project"),
+  importProjectPackage: () =>
+    ipcRenderer.invoke("client:import-project-package"),
+  exportProjectPackage: (projectPath) =>
+    ipcRenderer.invoke("client:export-project-package", projectPath),
   writeFiles: (files) => ipcRenderer.invoke("client:write-files", files),
   saveProject: (payload, options) =>
     ipcRenderer.invoke("client:save-project", payload, options),

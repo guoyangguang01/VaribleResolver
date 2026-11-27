@@ -4,8 +4,19 @@ import {
   useImperativeHandle,
   useRef,
 } from "react";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  redo,
+  undo,
+} from "@codemirror/commands";
 import { python } from "@codemirror/lang-python";
+import {
+  defaultHighlightStyle,
+  syntaxHighlighting,
+} from "@codemirror/language";
 import {
   Annotation,
   Compartment,
@@ -140,9 +151,10 @@ function editorTheme(theme: ResolvedTheme): Extension {
       },
       ".cm-variable-highlight": {
         borderRadius: "3px",
-        backgroundColor: dark ? "#b8d1f3" : "#d8e7fb",
+        backgroundColor: dark
+          ? "rgba(116, 153, 201, 0.3)"
+          : "rgba(95, 133, 184, 0.18)",
         boxShadow: `0 0 0 1px ${dark ? "#d7e7fb" : "#8fb2dc"}`,
-        color: dark ? "#11161c" : "#1f3552",
       },
       ".cm-placeholder": {
         color: dark ? "#788596" : "#8a95a4",
@@ -163,7 +175,7 @@ function editorTheme(theme: ResolvedTheme): Extension {
 function editorThemeExtensions(theme: ResolvedTheme): Extension[] {
   return theme === "dark"
     ? [oneDark, editorTheme(theme)]
-    : [editorTheme(theme)];
+    : [syntaxHighlighting(defaultHighlightStyle), editorTheme(theme)];
 }
 
 function languageFor(filename: string) {
@@ -232,6 +244,20 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
             highlightField,
             placeholder("在这里粘贴任意文本，然后选中想定位的内容…"),
             EditorView.domEventHandlers({
+              beforeinput(event, view) {
+                if (!(event instanceof InputEvent)) return false;
+                if (event.inputType === "historyUndo") {
+                  event.preventDefault();
+                  undo(view);
+                  return true;
+                }
+                if (event.inputType === "historyRedo") {
+                  event.preventDefault();
+                  redo(view);
+                  return true;
+                }
+                return false;
+              },
               dblclick(event, view) {
                 const position = view.posAtCoords({
                   x: event.clientX,
@@ -276,6 +302,27 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
                 key: "Mod-Enter",
                 run: () => {
                   onLocateShortcutRef.current();
+                  return true;
+                },
+              },
+              {
+                key: "Mod-z",
+                run: (view) => {
+                  undo(view);
+                  return true;
+                },
+              },
+              {
+                key: "Mod-Shift-z",
+                run: (view) => {
+                  redo(view);
+                  return true;
+                },
+              },
+              {
+                key: "Mod-y",
+                run: (view) => {
+                  redo(view);
                   return true;
                 },
               },

@@ -476,6 +476,24 @@ test("rewrites imported file paths to the fixed files directory", () => {
   );
 });
 
+test("preserves nested paths for packaged project files", () => {
+  const config = createLaunchFile(
+    "files/nested/config/data.ccl",
+    "value = 1\n",
+  );
+  const project = serializeProjectFolder({
+    name: "嵌套路径工程",
+    program: "C:\\Tools\\runner.exe",
+    arguments: "",
+    workingDirectory: "files",
+    files: [config],
+    bindings: [],
+  });
+
+  assert.equal(project.manifest.files[0].path, "files/nested/config/data.ccl");
+  assert.equal(project.files[0].path, "files/nested/config/data.ccl");
+});
+
 test("uses the fixed files working directory", () => {
   const config = createLaunchFile(
     "C:\\Cases\\fa1\\CFX1.ccl",

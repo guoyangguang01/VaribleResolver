@@ -39,9 +39,9 @@ export const test = base.extend<ElectronFixtures>({
       "fa1 标准执行示例",
     );
     if (!startWithDefaultProject) {
+      await runner.locator('summary[aria-label="工程菜单"]').click();
       await runner
-        .locator(".runner-project-actions")
-        .getByRole("button", { name: "新建工程" })
+        .getByRole("menuitem", { name: "新建工程", exact: true })
         .click();
       await expect(runner.getByLabel("工程名称")).toHaveValue("未命名工程");
     }

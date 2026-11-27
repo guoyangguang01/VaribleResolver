@@ -1,4 +1,8 @@
-import type { CSSProperties } from "react";
+import {
+  useEffect,
+  useState,
+  type CSSProperties,
+} from "react";
 import { DEFAULT_LAYOUT } from "../hooks/useWorkbenchLayout";
 import { useProgramWorkspace } from "../hooks/useProgramWorkspace";
 import { ParameterSidebar } from "./program/ParameterSidebar";
@@ -89,6 +93,8 @@ export default function ProgramLauncher() {
     requestNewProject,
     requestOpenProject,
     requestImportAwc,
+    requestImportProjectPackage,
+    exportProjectPackage,
     cancelPendingProjectAction,
     confirmPendingProjectAction,
     removeFile,
@@ -110,6 +116,36 @@ export default function ProgramLauncher() {
     updateLocatorValue,
     openProjectFolder,
   } = useProgramWorkspace();
+  const [isNarrowInspector, setIsNarrowInspector] = useState(
+    () => window.matchMedia("(max-width: 1180px)").matches,
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1180px)");
+    const update = () => setIsNarrowInspector(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  const isInspectorVisible = isNarrowInspector
+    ? inspectorDrawerOpen && !layout.rightCollapsed
+    : !layout.rightCollapsed;
+  const toggleInspector = () => {
+    if (isNarrowInspector) {
+      setLayout((current) => ({
+        ...current,
+        rightCollapsed: false,
+      }));
+      setInspectorDrawerOpen((current) => !current);
+      return;
+    }
+    setInspectorDrawerOpen(false);
+    setLayout((current) => ({
+      ...current,
+      rightCollapsed: !current.rightCollapsed,
+    }));
+  };
 
   const rootStyle = {
     "--explorer-width": layout.leftCollapsed ? "44px" : `${layout.leftWidth}px`,
@@ -137,6 +173,8 @@ export default function ProgramLauncher() {
             !commandPreview.startsWith("参数错误")
           }
           isDirty={isDirty}
+          isDockCollapsed={layout.dockCollapsed}
+          isInspectorVisible={isInspectorVisible}
           isLeftCollapsed={layout.leftCollapsed}
           isRunning={isRunning}
           onChangeProjectName={setProjectName}
@@ -144,16 +182,23 @@ export default function ProgramLauncher() {
           onNewProject={requestNewProject}
           onOpenProject={requestOpenProject}
           onImportAwc={requestImportAwc}
+          onImportProjectPackage={requestImportProjectPackage}
+          onExportProjectPackage={() => void exportProjectPackage()}
+          onLoadExample={loadFa1Example}
           onRun={openRunParameters}
           onSave={() => void saveProjectFolder("auto")}
           onSaveAs={() => void saveProjectFolder("saveAs")}
-          onToggleInspector={() => {
-            setInspectorDrawerOpen((current) => !current);
+          onResetLayout={() => {
+            setInspectorDrawerOpen(false);
+            setLayout({ ...DEFAULT_LAYOUT });
+          }}
+          onToggleDock={() =>
             setLayout((current) => ({
               ...current,
-              rightCollapsed: false,
-            }));
-          }}
+              dockCollapsed: !current.dockCollapsed,
+            }))
+          }
+          onToggleInspector={toggleInspector}
           onToggleLeft={() =>
             setLayout((current) => ({
               ...current,
@@ -162,7 +207,6 @@ export default function ProgramLauncher() {
           }
           projectName={projectName}
           projectPath={projectPath}
-          resolvedTheme={resolvedTheme}
           themeMenuRef={themeMenuRef}
           themePreference={themePreference}
         />
@@ -178,9 +222,14 @@ export default function ProgramLauncher() {
             locatedParameterKey={locatedBindingId}
             onAddFreeParameter={addFreeParameter}
             onFileInput={handleFileInput}
-            onLoadExample={loadFa1Example}
             onLocateBinding={locateBinding}
             onOpenFiles={() => void openFiles()}
+            onToggleCollapsed={() =>
+              setLayout((current) => ({
+                ...current,
+                leftCollapsed: !current.leftCollapsed,
+              }))
+            }
             onRemoveFile={removeFile}
             onSelectFile={(filePath) => {
               setActiveFilePath(filePath);
@@ -437,7 +486,9 @@ export default function ProgramLauncher() {
                   ? "新建空白工程？"
                   : pendingProjectAction === "awc"
                     ? "导入 AWC 工程？"
-                    : "打开其他工程？"}
+                    : pendingProjectAction === "package"
+                      ? "导入工程包？"
+                      : "打开其他工程？"}
               </h2>
               <p id="unsaved-project-description">
                 当前工程包含未保存的更改。
@@ -445,7 +496,9 @@ export default function ProgramLauncher() {
                   ? "新建工程会放弃这些更改。"
                   : pendingProjectAction === "awc"
                     ? "导入 AWC 会放弃这些更改。"
-                    : "继续打开其他工程会放弃这些更改。"}
+                    : pendingProjectAction === "package"
+                      ? "导入工程包会放弃这些更改。"
+                      : "继续打开其他工程会放弃这些更改。"}
               </p>
             </div>
             <div className="confirm-dialog-actions">
@@ -465,7 +518,9 @@ export default function ProgramLauncher() {
                   ? "放弃并新建"
                   : pendingProjectAction === "awc"
                     ? "放弃并导入"
-                    : "放弃并打开"}
+                    : pendingProjectAction === "package"
+                      ? "放弃并导入"
+                      : "放弃并打开"}
               </button>
             </div>
           </div>

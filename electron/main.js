@@ -13,6 +13,11 @@ import yauzl from "yauzl";
 import { assertInsideRoot } from "./projectPaths.js";
 import { runProgram } from "./processRunner.js";
 import {
+  createProjectPackageBuffer,
+  extractProjectPackage,
+  readProjectPackage,
+} from "./projectPackage.js";
+import {
   createProjectRunWorkspace,
   prepareProjectRunWorkspace,
 } from "./runWorkspace.js";
@@ -374,6 +379,74 @@ ipcMain.handle("client:open-awc-project", async () => {
   };
 });
 
+ipcMain.handle("client:import-project-package", async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "导入 Program Studio 工程包",
+    buttonLabel: "导入",
+    filters: [
+      { name: "Program Studio 工程包", extensions: ["pspkg"] },
+    ],
+    properties: ["openFile"],
+  });
+  if (result.canceled || !result.filePaths[0]) return null;
+
+  const packageData = await readProjectPackage(
+    path.resolve(result.filePaths[0]),
+  );
+  const destination = await dialog.showOpenDialog(mainWindow, {
+    title: "选择工程解包位置",
+    buttonLabel: "解包到此目录",
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (destination.canceled || !destination.filePaths[0]) return null;
+
+  const projectDirectory = await extractProjectPackage(
+    packageData,
+    path.resolve(destination.filePaths[0]),
+  );
+  return readProjectDirectory(projectDirectory);
+});
+
+ipcMain.handle("client:export-project-package", async (_event, projectPath) => {
+  if (typeof projectPath !== "string" || !projectPath.trim()) {
+    throw new Error("只有已保存工程可以导出工程包。");
+  }
+  const projectDirectory = path.resolve(projectPath);
+  const manifest = JSON.parse(
+    await fs.readFile(path.join(projectDirectory, "project.json"), "utf8"),
+  );
+  const safeName = String(manifest?.name ?? path.basename(projectDirectory))
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_")
+    .replace(/[. ]+$/g, "")
+    .trim();
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: "导出 Program Studio 工程包",
+    buttonLabel: "导出",
+    defaultPath: path.join(
+      path.dirname(projectDirectory),
+      `${safeName || "program-studio-project"}.pspkg`,
+    ),
+    filters: [
+      { name: "Program Studio 工程包", extensions: ["pspkg"] },
+    ],
+  });
+  if (result.canceled || !result.filePath) return null;
+
+  const packagePath = result.filePath.toLowerCase().endsWith(".pspkg")
+    ? result.filePath
+    : `${result.filePath}.pspkg`;
+  const { buffer, metadata } = await createProjectPackageBuffer(
+    projectDirectory,
+    { packagePath },
+  );
+  await fs.writeFile(packagePath, buffer);
+  return {
+    path: packagePath,
+    name: metadata.name,
+    size: buffer.length,
+  };
+});
+
 ipcMain.handle("client:write-files", async (_event, files) => {
   if (!Array.isArray(files)) throw new Error("文件列表无效。");
   const written = [];
@@ -413,6 +486,7 @@ ipcMain.handle("client:save-project", async (_event, payload, options) => {
 
   const mode = options?.mode === "save" ? "save" : "saveAs";
   let projectDirectory;
+  let previousManifest = null;
   if (mode === "save") {
     if (typeof options.path !== "string" || !options.path.trim()) {
       throw new Error("原位保存需要有效的工程目录路径。");
@@ -433,6 +507,7 @@ ipcMain.handle("client:save-project", async (_event, payload, options) => {
     ) {
       throw new Error(`工程版本不受支持：${projectDirectory}`);
     }
+    previousManifest = existingManifest;
   } else {
     const result = await dialog.showOpenDialog(mainWindow, {
       title: "选择工程保存位置",
@@ -460,11 +535,35 @@ ipcMain.handle("client:save-project", async (_event, payload, options) => {
     }
   }
 
-  await fs.rm(path.join(projectDirectory, "files"), {
-    recursive: true,
-    force: true,
-  });
   await fs.mkdir(path.join(projectDirectory, "files"), { recursive: true });
+  const nextTrackedPaths = new Set(
+    payload.manifest.files.map((entry) =>
+      typeof entry?.path === "string"
+        ? entry.path
+        : entry?.relativePath,
+    ),
+  );
+  if (previousManifest && Array.isArray(previousManifest.files)) {
+    for (const entry of previousManifest.files) {
+      const previousPath =
+        typeof entry?.path === "string"
+          ? entry.path
+          : entry?.relativePath;
+      if (
+        typeof previousPath !== "string" ||
+        nextTrackedPaths.has(previousPath)
+      ) {
+        continue;
+      }
+      const stalePath = path.resolve(projectDirectory, previousPath);
+      assertInsideRoot(
+        stalePath,
+        projectDirectory,
+        `工程文件路径越界：${previousPath}`,
+      );
+      await fs.rm(stalePath, { force: true });
+    }
+  }
   await fs.writeFile(
     path.join(projectDirectory, "project.json"),
     JSON.stringify(payload.manifest, null, 2),

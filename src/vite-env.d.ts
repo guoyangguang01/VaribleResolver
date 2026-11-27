@@ -33,6 +33,10 @@ interface ProgramStudioApi {
   selectFiles: () => Promise<DesktopFilePayload[]>;
   readFiles: (filePaths: string[]) => Promise<DesktopFilePayload[]>;
   openAwcProject: () => Promise<DesktopAwcArchivePayload | null>;
+  importProjectPackage: () => Promise<unknown | null>;
+  exportProjectPackage: (
+    projectPath: string,
+  ) => Promise<{ path: string; name: string; size: number } | null>;
   writeFiles: (
     files: Array<{ path: string; content: string }>,
   ) => Promise<string[]>;

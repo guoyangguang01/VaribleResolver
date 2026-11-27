@@ -196,6 +196,44 @@ function isSafeRelativePath(value: string): boolean {
   );
 }
 
+function projectFilePath(
+  file: LaunchFile,
+  index: number,
+  usedPaths: Set<string>,
+): string {
+  const normalized = normalizeRelativePath(file.path);
+  const preserveDirectory =
+    normalized.startsWith("files/") &&
+    isSafeRelativePath(normalized);
+  const segments = preserveDirectory
+    ? normalized
+        .split("/")
+        .map((segment, segmentIndex) =>
+          safeFileName(
+            segment,
+            segmentIndex === normalized.split("/").length - 1
+              ? `file-${index + 1}.txt`
+              : "folder",
+          ),
+        )
+    : [`files`, safeFileName(file.name, `file-${index + 1}.txt`)];
+  const directory = segments.slice(0, -1).join("/");
+  const baseName = segments.at(-1) ?? `file-${index + 1}.txt`;
+  const extensionIndex = baseName.lastIndexOf(".");
+  const stem =
+    extensionIndex > 0 ? baseName.slice(0, extensionIndex) : baseName;
+  const extension =
+    extensionIndex > 0 ? baseName.slice(extensionIndex) : "";
+  let candidate = `${directory}/${baseName}`;
+  let suffix = 2;
+  while (usedPaths.has(candidate.toLowerCase())) {
+    candidate = `${directory}/${stem}-${suffix}${extension}`;
+    suffix += 1;
+  }
+  usedPaths.add(candidate.toLowerCase());
+  return candidate;
+}
+
 function fileRoles(
   filePath: string,
   bindings: LaunchBinding[],
@@ -488,22 +526,7 @@ export function serializeProjectFolder(
   const folderName = safeFileName(name, "program-project");
   const usedFileNames = new Set<string>();
   const files = snapshot.files.map((file, index) => ({
-    path: (() => {
-      const baseName = safeFileName(file.name, `file-${index + 1}.txt`);
-      const extensionIndex = baseName.lastIndexOf(".");
-      const stem =
-        extensionIndex > 0 ? baseName.slice(0, extensionIndex) : baseName;
-      const extension =
-        extensionIndex > 0 ? baseName.slice(extensionIndex) : "";
-      let candidate = `files/${baseName}`;
-      let suffix = 2;
-      while (usedFileNames.has(candidate.toLowerCase())) {
-        candidate = `files/${stem}-${suffix}${extension}`;
-        suffix += 1;
-      }
-      usedFileNames.add(candidate.toLowerCase());
-      return candidate;
-    })(),
+    path: projectFilePath(file, index, usedFileNames),
     roles: fileRoles(
       file.path,
       snapshot.bindings,

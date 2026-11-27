@@ -40,9 +40,9 @@ interface ParameterSidebarProps {
   visibleBindingsCount: number;
   onAddFreeParameter: (direction: LaunchBindingDirection) => void;
   onFileInput: (event: ChangeEvent<HTMLInputElement>) => void;
-  onLoadExample: () => void;
   onLocateBinding: (binding: LaunchBinding) => void;
   onOpenFiles: () => void;
+  onToggleCollapsed: () => void;
   onRemoveFile: (filePath: string) => void;
   onSelectFile: (filePath: string) => void;
   setCollapsedTreeKeys: Dispatch<SetStateAction<Set<string>>>;
@@ -124,9 +124,9 @@ export function ParameterSidebar({
   visibleBindingsCount,
   onAddFreeParameter,
   onFileInput,
-  onLoadExample,
   onLocateBinding,
   onOpenFiles,
+  onToggleCollapsed,
   onRemoveFile,
   onSelectFile,
   setCollapsedTreeKeys,
@@ -157,7 +157,16 @@ export function ParameterSidebar({
               : `${visibleBindingsCount} 个参数`}
           </strong>
         </div>
-        {tab === "files" && (
+        {isCollapsed ? (
+          <button
+            aria-label="展开文件面板"
+            className="runner-icon-button runner-collapsed-expand"
+            onClick={onToggleCollapsed}
+            type="button"
+          >
+            ›
+          </button>
+        ) : tab === "files" ? (
           <button
             aria-label="导入文件"
             className="runner-icon-button"
@@ -166,7 +175,7 @@ export function ParameterSidebar({
           >
             <AddIcon />
           </button>
-        )}
+        ) : null}
       </div>
       <div
         aria-label="左侧栏视图"
@@ -206,13 +215,6 @@ export function ParameterSidebar({
       />
       {tab === "files" ? (
         <>
-          <button
-            className="runner-load-example"
-            onClick={onLoadExample}
-            type="button"
-          >
-            打开默认测试工程
-          </button>
           <div className="runner-file-list">
             {files.map((file) => (
               <div

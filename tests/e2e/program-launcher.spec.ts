@@ -58,6 +58,21 @@ async function openEditorContextMenu(page: Page) {
   ).toBeVisible();
 }
 
+async function chooseProjectAction(page: Page, name: string) {
+  const runner = page.locator("#program-runner");
+  await runner.locator('summary[aria-label="工程菜单"]').click();
+  await runner.getByRole("menuitem", { name, exact: true }).click();
+}
+
+async function chooseViewAction(page: Page, name: string) {
+  const runner = page.locator("#program-runner");
+  await runner.locator('summary[aria-label="视图菜单"]').click();
+  await runner
+    .locator(".view-menu-popover button")
+    .filter({ hasText: name })
+    .click();
+}
+
 async function addParameterFromContextMenu(
   page: Page,
   direction: "输入" | "输出",
@@ -92,6 +107,18 @@ test.describe("default fa1 project", () => {
     await runner.getByRole("tab", { name: "资源" }).click();
     await expect(runner.locator(".runner-file-item")).toHaveCount(9);
   });
+});
+
+test("opens the default test project from the project menu", async ({ page }) => {
+  const runner = page.locator("#program-runner");
+  await expect(runner.locator(".runner-load-example")).toHaveCount(0);
+
+  await chooseProjectAction(page, "打开默认测试工程");
+
+  await expect(runner.getByLabel("工程名称")).toHaveValue("fa1 标准执行示例");
+  await expect(runner.locator(".runner-notice")).toContainText(
+    "已打开默认测试工程",
+  );
 });
 
 test("creates input and output bindings from the editor context menu", async ({
@@ -156,7 +183,7 @@ test("creates input and output bindings from the editor context menu", async ({
   ).toHaveCount(0);
 });
 
-test("relocates parameter rows after editing and marks deleted targets invalid", async ({
+test("relocates parameter rows and keeps undo valid past initial history", async ({
   page,
 }) => {
   const runner = page.locator("#program-runner");
@@ -180,22 +207,17 @@ test("relocates parameter rows after editing and marks deleted targets invalid",
     view.dispatch({
       changes: { from: 0, to: 0, insert: "EXTRA\n" },
     });
-  });
-  await expect(
-    runner.locator(
-      ".runner-property-locator-summary .runner-binding-meta",
-    ),
-  ).toContainText("R3");
-
-  await editor.evaluate((element) => {
-    const view = (element as HTMLElement & { __cmView?: any }).__cmView;
-    if (!view) throw new Error("CodeMirror view not found");
     const source = view.state.doc.toString();
     const from = source.indexOf("42");
     view.dispatch({
       changes: { from, to: from + 2, insert: "43" },
     });
   });
+  await expect(
+    runner.locator(
+      ".runner-property-locator-summary .runner-binding-meta",
+    ),
+  ).toContainText("R3");
   await expect(runner.getByLabel("参数默认值")).toHaveValue("43");
 
   await editor.evaluate((element) => {
@@ -227,6 +249,23 @@ test("relocates parameter rows after editing and marks deleted targets invalid",
       ".runner-property-locator-summary .runner-binding-meta",
     ),
   ).toContainText("R3");
+  await expect(
+    runner.locator(".runner-binding.has-locator-error"),
+  ).toHaveCount(0);
+  await expect(runner.getByLabel("参数默认值")).toHaveValue("42");
+
+  await page.keyboard.press("Control+z");
+  await expect(
+    runner.locator(
+      ".runner-property-locator-summary .runner-binding-meta",
+    ),
+  ).toContainText("R2");
+  await page.keyboard.press("Control+z");
+  await expect(
+    runner.locator(
+      ".runner-property-locator-summary .runner-binding-meta",
+    ),
+  ).toContainText("R2");
   await expect(
     runner.locator(".runner-binding.has-locator-error"),
   ).toHaveCount(0);
@@ -368,6 +407,23 @@ test("loads the fa1 standard example with path files and row-column parameters",
   await expect(runner.getByLabel("参数名")).toHaveValue(/全局最大应力/);
 });
 
+test("highlights Python syntax in the light theme", async ({ page }) => {
+  const runner = page.locator("#program-runner");
+  await runner.locator(".runner-load-example").click();
+  await runner.locator('summary[aria-label="视图菜单"]').click();
+  await runner.getByRole("menuitemradio", { name: "亮色" }).click();
+  await runner
+    .locator(".runner-sidebar-tabs")
+    .getByRole("tab", { name: "资源" })
+    .click();
+  await runner
+    .locator(".runner-file-select")
+    .filter({ hasText: "Mechanical_Thermal.py" })
+    .click();
+
+  await expect(runner.locator(".cm-line span").first()).toBeVisible();
+});
+
 test("creates a JSON path binding without using the file extension", async ({
   page,
 }) => {
@@ -498,12 +554,17 @@ test("loads and saves a folder project with files and launch configuration", asy
   );
   const projectDirectory = path.join(root, "工程 A");
   const sourceFile = path.join(root, "data.txt");
+  const binaryAsset = Buffer.from([0, 1, 2, 255, 0]);
   await fs.mkdir(path.join(projectDirectory, "files"), { recursive: true });
   await fs.writeFile(sourceFile, "VALUE: 42\n", "utf8");
   await fs.writeFile(
     path.join(projectDirectory, "files", "001-data.txt"),
     "VALUE: 42\n",
     "utf8",
+  );
+  await fs.writeFile(
+    path.join(projectDirectory, "files", "mesh.bin"),
+    binaryAsset,
   );
   await writeJson(path.join(projectDirectory, "project.json"), {
     schema: "program-studio-folder-project",
@@ -565,10 +626,7 @@ test("loads and saves a folder project with files and launch configuration", asy
     });
   }, projectDirectory);
   const runner = page.locator("#program-runner");
-  await runner
-    .locator(".runner-project-actions")
-    .getByRole("button", { name: "打开工程" })
-    .click();
+  await chooseProjectAction(page, "打开工程");
 
   await expect(runner.getByLabel("工程名称")).toHaveValue("工程 A");
   await runner.getByRole("tab", { name: "资源" }).click();
@@ -676,6 +734,9 @@ test("loads and saves a folder project with files and launch configuration", asy
       "utf8",
     ),
   ).toContain("VALUE: 43");
+  expect(
+    await fs.readFile(path.join(projectDirectory, "files", "mesh.bin")),
+  ).toEqual(binaryAsset);
   expect(await fs.readFile(sourceFile, "utf8")).toBe("VALUE: 42\n");
 
   await runner
@@ -691,9 +752,83 @@ test("loads and saves a folder project with files and launch configuration", asy
         },
       });
     });
-  await runner.getByRole("button", { name: "另存为" }).click();
+  await chooseProjectAction(page, "另存为");
   await expect(runner.locator(".runner-notice")).toContainText("工程已另存为");
   expect(await fs.readFile(sourceFile, "utf8")).toBe("VALUE: 42\n");
+});
+
+test("exports and imports a project package as a normal project directory", async ({
+  page,
+  electronApp,
+}) => {
+  const root = await fs.mkdtemp(
+    path.join(os.tmpdir(), "program-studio-package-"),
+  );
+  const saveParent = path.join(root, "saved");
+  const importParent = path.join(root, "imported");
+  const packagePath = path.join(root, "sample.pspkg");
+  await fs.mkdir(saveParent, { recursive: true });
+  await fs.mkdir(importParent, { recursive: true });
+  await electronApp.evaluate(
+    ({ dialog }, { saveParent, importParent, packagePath }) => {
+      dialog.showOpenDialog = async (...args) => {
+        const options = args.at(-1);
+        if (options?.title === "选择工程保存位置") {
+          return { canceled: false, filePaths: [saveParent] };
+        }
+        if (
+          options?.filters?.some((filter) =>
+            filter.extensions?.includes("pspkg")
+          )
+        ) {
+          return { canceled: false, filePaths: [packagePath] };
+        }
+        if (options?.title === "选择工程解包位置") {
+          return { canceled: false, filePaths: [importParent] };
+        }
+        throw new Error(`Unexpected dialog: ${options?.title ?? ""}`);
+      };
+      dialog.showSaveDialog = async () => ({
+        canceled: false,
+        filePath: packagePath,
+      });
+    },
+    { saveParent, importParent, packagePath },
+  );
+
+  const runner = page.locator("#program-runner");
+  await runner.locator(".runner-load-example").click();
+  await expect(runner.getByLabel("工程名称")).toHaveValue(
+    "fa1 标准执行示例",
+  );
+  await chooseProjectAction(page, "导出工程包");
+  await expect(runner.locator(".runner-notice")).toContainText(
+    "工程包已导出",
+  );
+  expect((await fs.stat(packagePath)).size).toBeGreaterThan(0);
+
+  await chooseProjectAction(page, "导入工程包");
+  const importedDirectory = path.join(importParent, "fa1 标准执行示例");
+  await expect(runner.locator(".runner-project-path")).toContainText(
+    importedDirectory,
+  );
+  await expect(runner.getByLabel("工程名称")).toHaveValue(
+    "fa1 标准执行示例",
+  );
+  const metadata = JSON.parse(
+    await fs.readFile(path.join(importedDirectory, "package.json"), "utf8"),
+  );
+  expect(metadata).toMatchObject({
+    schema: "program-studio-project-package",
+    schemaVersion: 1,
+    name: "fa1 标准执行示例",
+    projectSchemaVersion: 5,
+  });
+  await runner
+    .locator(".runner-sidebar-tabs")
+    .getByRole("tab", { name: /^参数/ })
+    .click();
+  await expect(runner.locator(".runner-binding")).toHaveCount(153);
 });
 
 test("shows runtime parameters and records before and after values", async ({
@@ -848,10 +983,7 @@ test("shows runtime parameters and records before and after values", async ({
   }, projectDirectory);
 
   const runner = page.locator("#program-runner");
-  await runner
-    .locator(".runner-project-actions")
-    .getByRole("button", { name: "打开工程" })
-    .click();
+  await chooseProjectAction(page, "打开工程");
   await runner.getByRole("button", { name: "运行程序" }).click();
 
   const dialog = page.getByRole("dialog", { name: "运行参数" });
@@ -913,7 +1045,7 @@ test("switches themes and persists the preference", async ({ page }) => {
   await page.evaluate(() => localStorage.removeItem("program-studio-theme"));
   await page.reload();
 
-  await page.locator('summary[aria-label="切换主题"]').click();
+  await page.locator('summary[aria-label="视图菜单"]').click();
   await page.getByRole("menuitemradio", { name: "暗色" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
@@ -964,15 +1096,13 @@ test("confirms before replacing a project with unsaved changes", async ({
     });
   }, projectDirectory);
   const runner = page.locator("#program-runner");
-  const projectActions = runner.locator(".runner-project-actions");
-
-  await projectActions.getByRole("button", { name: "打开工程" }).click();
+  await chooseProjectAction(page, "打开工程");
   await expect(runner.getByLabel("工程名称")).toHaveValue("未保存测试");
   await expect(runner.getByLabel("有未保存的更改")).toHaveCount(0);
 
   await runner.getByLabel("工程名称").fill("修改后的工程");
   await expect(runner.getByLabel("有未保存的更改")).toBeVisible();
-  await projectActions.getByRole("button", { name: "打开工程" }).click();
+  await chooseProjectAction(page, "打开工程");
 
   await expect(
     page.getByRole("dialog", { name: "打开其他工程？" }),
@@ -985,8 +1115,6 @@ test("creates a new empty project after confirming unsaved changes", async ({
   page,
 }) => {
   const runner = page.locator("#program-runner");
-  const projectActions = runner.locator(".runner-project-actions");
-
   await runner.locator(".runner-load-example").click();
   await runner.getByLabel("工程名称").fill("修改后的默认工程");
   await expect(runner.getByLabel("有未保存的更改")).toBeVisible();
@@ -997,7 +1125,7 @@ test("creates a new empty project after confirming unsaved changes", async ({
   await dialog.getByRole("button", { name: "返回编辑" }).click();
   await expect(runner.getByLabel("工程名称")).toHaveValue("修改后的默认工程");
 
-  await projectActions.getByRole("button", { name: "新建工程" }).click();
+  await chooseProjectAction(page, "新建工程");
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "放弃并新建" }).click();
 
@@ -1021,6 +1149,50 @@ test("creates a new empty project after confirming unsaved changes", async ({
   ).toHaveValue("");
 });
 
+test("keeps the editor visible when the file panel is collapsed", async ({
+  page,
+}) => {
+  const runner = page.locator("#program-runner");
+  await chooseProjectAction(page, "打开默认测试工程");
+  await chooseViewAction(page, "文件面板");
+
+  await expect(runner).toHaveClass(/is-explorer-collapsed/);
+  await expect(
+    runner.getByRole("button", { name: "展开文件面板" }),
+  ).toBeVisible();
+  await expect(runner.getByText("当前文件", { exact: true })).toBeVisible();
+  const editorBox = await runner.locator(".runner-editor-panel").boundingBox();
+  expect(editorBox?.width).toBeGreaterThan(500);
+});
+
+test("toggles the inspector from the view menu", async ({ page }) => {
+  const runner = page.locator("#program-runner");
+
+  await chooseViewAction(page, "检查器");
+  await expect(runner).toHaveClass(/is-inspector-collapsed/);
+  const collapsedBox = await runner.locator(".runner-controls").boundingBox();
+  expect(collapsedBox === null || collapsedBox.width === 0).toBe(true);
+
+  await chooseViewAction(page, "检查器");
+  await expect(runner).not.toHaveClass(/is-inspector-collapsed/);
+  await expect(
+    runner.getByRole("complementary", { name: "检查器" }),
+  ).toBeVisible();
+});
+
+test("toggles and resets panel layout from the view menu", async ({ page }) => {
+  const runner = page.locator("#program-runner");
+
+  await chooseViewAction(page, "恢复默认布局");
+  await expect(runner).toHaveClass(/is-dock-collapsed/);
+
+  await chooseViewAction(page, "运行输出");
+  await expect(runner).not.toHaveClass(/is-dock-collapsed/);
+
+  await chooseViewAction(page, "运行输出");
+  await expect(runner).toHaveClass(/is-dock-collapsed/);
+});
+
 test("adapts the workspace controls at the minimum desktop width", async ({
   page,
 }) => {
@@ -1028,7 +1200,7 @@ test("adapts the workspace controls at the minimum desktop width", async ({
 
   const runner = page.locator("#program-runner");
   await expect(runner.locator(".runner-files")).toBeVisible();
-  await runner.locator(".inspector-toggle").click();
+  await chooseViewAction(page, "检查器");
   await expect(runner).toHaveClass(/is-inspector-open/);
   await expect(
     runner.getByRole("complementary", { name: "检查器" }),

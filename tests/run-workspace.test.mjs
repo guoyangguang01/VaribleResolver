@@ -137,7 +137,6 @@ test("creates an isolated run workspace without stale reference outputs", async 
       () => fs.access(path.join(rerun.path, "files", "stale.txt")),
       /ENOENT/,
     );
-    await assert.rejects(() => fs.access(path.join(project, "runs")), /ENOENT/);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }

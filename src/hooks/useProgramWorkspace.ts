@@ -102,7 +102,7 @@ const EMPTY_PROJECT_REVISION = projectRevision({
   modules: [],
 });
 type NoticeTone = "neutral" | "success" | "error";
-type PendingProjectAction = "new" | "open" | "awc";
+type PendingProjectAction = "new" | "open" | "awc" | "package";
 type ParsedProjectFolder = ReturnType<typeof parseProjectFolder>;
 
 type LeftSidebarTab = "files" | "parameters";
@@ -208,6 +208,10 @@ export function useProgramWorkspace() {
   const editorContextMenuRef = useRef<HTMLDivElement>(null);
   const themeMenuRef = useRef<HTMLDetailsElement>(null);
   const defaultProjectLoadStartedRef = useRef(false);
+  const filesRef = useRef(files);
+  const bindingsRef = useRef(bindings);
+  filesRef.current = files;
+  bindingsRef.current = bindings;
   const desktopApi = window.programStudio;
   const currentRevision = useMemo(
     () =>
@@ -620,7 +624,9 @@ export function useProgramWorkspace() {
 
   const updateFile = useCallback(
     (filePath: string, change: SourceEditorChange) => {
-      const file = files.find(
+      const currentFiles = filesRef.current;
+      const currentBindings = bindingsRef.current;
+      const file = currentFiles.find(
         (candidate) => candidate.path === filePath,
       );
       if (!file) return;
@@ -629,10 +635,9 @@ export function useProgramWorkspace() {
         file.content,
         change.value,
         change.changes,
-        bindings,
+        currentBindings,
       );
-      setFiles((current) =>
-        current.map((candidate) =>
+      const nextFiles = currentFiles.map((candidate) =>
           candidate.path === filePath
             ? {
                 ...candidate,
@@ -640,8 +645,10 @@ export function useProgramWorkspace() {
                 size: new Blob([change.value]).size,
               }
             : candidate,
-        ),
       );
+      filesRef.current = nextFiles;
+      bindingsRef.current = relocated.bindings;
+      setFiles(nextFiles);
       setBindings(relocated.bindings);
       setOutputs([]);
       if (relocated.invalidatedParameterKeys.length > 0) {
@@ -651,7 +658,7 @@ export function useProgramWorkspace() {
         });
       }
     },
-    [bindings, files],
+    [],
   );
 
   const mergeImportedFiles = (
@@ -1116,6 +1123,36 @@ export function useProgramWorkspace() {
     }
   };
 
+  const importProjectPackage = async () => {
+    if (!desktopApi) {
+      setNotice({
+        tone: "neutral",
+        text: "Electron 桌面接口不可用，请重新启动客户端。",
+      });
+      return;
+    }
+    try {
+      const raw = await desktopApi.importProjectPackage();
+      if (!raw) return;
+      const parsed = parseProjectFolder(raw);
+      const folderPath =
+        raw &&
+        typeof raw === "object" &&
+        "folderPath" in raw &&
+        typeof raw.folderPath === "string"
+          ? raw.folderPath
+          : null;
+      applyLoadedProject(
+        parsed,
+        folderPath,
+        false,
+        `已导入工程包“${parsed.manifest.name}”：${parsed.files.length} 个文件，${parsed.bindings.length} 个参数。`,
+      );
+    } catch (error) {
+      setNotice({ tone: "error", text: errorMessage(error) });
+    }
+  };
+
   const requestImportAwc = () => {
     if (isRunning) {
       setNotice({
@@ -1129,6 +1166,50 @@ export function useProgramWorkspace() {
       return;
     }
     void openAwcProject();
+  };
+
+  const requestImportProjectPackage = () => {
+    if (isRunning) {
+      setNotice({
+        tone: "error",
+        text: "程序运行中，无法导入工程包。请等待当前运行结束。",
+      });
+      return;
+    }
+    if (isDirty) {
+      setPendingProjectAction("package");
+      return;
+    }
+    void importProjectPackage();
+  };
+
+  const exportProjectPackage = async () => {
+    if (!desktopApi) {
+      setNotice({
+        tone: "neutral",
+        text: "Electron 桌面接口不可用，请重新启动客户端。",
+      });
+      return;
+    }
+    if (isRunning) {
+      setNotice({
+        tone: "error",
+        text: "程序运行中，无法导出工程包。请等待当前运行结束。",
+      });
+      return;
+    }
+    const saved = await saveProjectFolder("auto");
+    if (!saved) return;
+    try {
+      const result = await desktopApi.exportProjectPackage(saved.path);
+      if (!result) return;
+      setNotice({
+        tone: "success",
+        text: `工程包已导出：${result.path}`,
+      });
+    } catch (error) {
+      setNotice({ tone: "error", text: errorMessage(error) });
+    }
   };
 
   const removeFile = (filePath: string) => {
@@ -1909,6 +1990,8 @@ export function useProgramWorkspace() {
       void openProjectFolder();
     } else if (action === "awc") {
       void openAwcProject();
+    } else if (action === "package") {
+      void importProjectPackage();
     }
   };
 
@@ -1958,6 +2041,6 @@ export function useProgramWorkspace() {
 
 
   return {
-    layout, setLayout, beginResize, resizeWithKeyboard, themePreference, resolvedTheme, themeMenuRef, changeTheme, files, projectName, setProjectName, projectPath, activeFilePath, setActiveFilePath, selection, setSelection, bindings, program, setProgram, argumentText, setArgumentText, workingDirectory, setWorkingDirectory, launchMode, setLaunchMode, locatorMode, setLocatorMode, editingBindingId, locatorModeValues, parameterQuery, setParameterQuery, parameterDirection, setParameterDirection, collapsedTreeKeys, setCollapsedTreeKeys, locatedBindingId, selectedParameterId, notice, setNotice, isRunning, runtimeResult, runtimeInputs, outputs, runDialogOpen, setRunDialogOpen, runPath, runReportPath, editorContextMenu, setEditorContextMenu, leftSidebarTab, setLeftSidebarTab, inspectorTab, setInspectorTab, inspectorDrawerOpen, setInspectorDrawerOpen, pendingProjectAction, fileInputRef, editorRef, editorContextMenuRef, isDirty, activeFile, selectedText, editorContextText, outputsByParameterKey, editingBinding, visibleBindings, parameterFileGroups, selectedParameter, commandPreview, selectedBinding, editorHighlightRanges, updateFile, openFiles, loadFa1Example, saveProjectFolder, requestNewProject, requestOpenProject, requestImportAwc, cancelPendingProjectAction, confirmPendingProjectAction, removeFile, moveFile, addBinding, handleEditorContextMenu, addFreeParameter, updateBinding, removeBinding, locateBinding, beginEditLocator, cancelLocatorEdit, applyLocatorEdit, handleEditorDoubleClick, runProgram, openRunParameters, copyCommand, handleFileInput, updateLocatorValue, openProjectFolder,
+    layout, setLayout, beginResize, resizeWithKeyboard, themePreference, resolvedTheme, themeMenuRef, changeTheme, files, projectName, setProjectName, projectPath, activeFilePath, setActiveFilePath, selection, setSelection, bindings, program, setProgram, argumentText, setArgumentText, workingDirectory, setWorkingDirectory, launchMode, setLaunchMode, locatorMode, setLocatorMode, editingBindingId, locatorModeValues, parameterQuery, setParameterQuery, parameterDirection, setParameterDirection, collapsedTreeKeys, setCollapsedTreeKeys, locatedBindingId, selectedParameterId, notice, setNotice, isRunning, runtimeResult, runtimeInputs, outputs, runDialogOpen, setRunDialogOpen, runPath, runReportPath, editorContextMenu, setEditorContextMenu, leftSidebarTab, setLeftSidebarTab, inspectorTab, setInspectorTab, inspectorDrawerOpen, setInspectorDrawerOpen, pendingProjectAction, fileInputRef, editorRef, editorContextMenuRef, isDirty, activeFile, selectedText, editorContextText, outputsByParameterKey, editingBinding, visibleBindings, parameterFileGroups, selectedParameter, commandPreview, selectedBinding, editorHighlightRanges, updateFile, openFiles, loadFa1Example, saveProjectFolder, requestNewProject, requestOpenProject, requestImportAwc, requestImportProjectPackage, exportProjectPackage, cancelPendingProjectAction, confirmPendingProjectAction, removeFile, moveFile, addBinding, handleEditorContextMenu, addFreeParameter, updateBinding, removeBinding, locateBinding, beginEditLocator, cancelLocatorEdit, applyLocatorEdit, handleEditorDoubleClick, runProgram, openRunParameters, copyCommand, handleFileInput, updateLocatorValue, openProjectFolder,
   };
 }

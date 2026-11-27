@@ -139,11 +139,10 @@ export async function createProjectRunWorkspace(
   await fs.access(path.join(root, "project.json"));
   const runDirectory = path.join(root, "run");
   await fs.rm(runDirectory, { recursive: true, force: true });
-  await fs.rm(path.join(root, "runs"), { recursive: true, force: true });
   await fs.mkdir(runDirectory, { recursive: true });
 
   for (const entry of await fs.readdir(root, { withFileTypes: true })) {
-    if (entry.name === "run" || entry.name === "runs") continue;
+    if (entry.name === "run") continue;
     await fs.cp(
       path.join(root, entry.name),
       path.join(runDirectory, entry.name),
