@@ -15,6 +15,7 @@ import { parseRunRequest } from "../src/lib/runRequest.ts";
 import { assertInsideRoot } from "../electron/projectPaths.js";
 import { createProjectRunWorkspace } from "../electron/runWorkspace.js";
 import { resolveSoftwareDirectory } from "../electron/platform.js";
+import { acquireProjectRunLock } from "../electron/runLock.js";
 
 interface CliOptions {
   projectDirectory: string;
@@ -295,54 +296,61 @@ async function main() {
     : [];
   const overrides = [...fileOverrides, ...options.overrides];
   const definition = await loadProject(options.projectDirectory);
-  const runWorkspace = await createProjectRunWorkspace(
-    definition.path,
-  );
-  const project = await loadProject(
-    runWorkspace.path,
-    "run",
-    softwareDirectory,
-  );
-  const adapter = createLocalExecutionAdapter({
-    writableRoot: project.path,
-    softwareDirectory,
+  const runLock = await acquireProjectRunLock(definition.path, {
+    purpose: "project:run",
   });
-  const execution = await executeProjectWithOverrides({
-    snapshot: project.snapshot,
-    overrides,
-    projectDirectory: runWorkspace.path,
-    softwareDirectory,
-    adapter,
-  });
-  const exitCode =
-    execution.runtime.status === "timedOut"
-      ? 3
-      : execution.runtime.status === "cancelled"
-        ? 4
-        : execution.runtime.status === "failed"
-          ? EXIT_PROGRAM_FAILED
-          : execution.outputStatus === "failed"
-            ? 5
-            : 0;
+  try {
+    const runWorkspace = await createProjectRunWorkspace(
+      definition.path,
+    );
+    const project = await loadProject(
+      runWorkspace.path,
+      "run",
+      softwareDirectory,
+    );
+    const adapter = createLocalExecutionAdapter({
+      writableRoot: project.path,
+      softwareDirectory,
+    });
+    const execution = await executeProjectWithOverrides({
+      snapshot: project.snapshot,
+      overrides,
+      projectDirectory: runWorkspace.path,
+      softwareDirectory,
+      adapter,
+    });
+    const exitCode =
+      execution.runtime.status === "timedOut"
+        ? 3
+        : execution.runtime.status === "cancelled"
+          ? 4
+          : execution.runtime.status === "failed"
+            ? EXIT_PROGRAM_FAILED
+            : execution.outputStatus === "failed"
+              ? 5
+              : 0;
 
-  console.log(
-    JSON.stringify(
-      {
-        schema: "program-studio-project-run",
-        schemaVersion: 4,
-        project: {
-          name: project.name,
-          path: definition.path,
-          runPath: runWorkspace.path,
+    console.log(
+      JSON.stringify(
+        {
+          schema: "program-studio-project-run",
+          schemaVersion: 4,
+          project: {
+            name: project.name,
+            path: definition.path,
+            runPath: runWorkspace.path,
+          },
+          overrides,
+          execution,
         },
-        overrides,
-        execution,
-      },
-      null,
-      2,
-    ),
-  );
-  process.exitCode = exitCode;
+        null,
+        2,
+      ),
+    );
+    process.exitCode = exitCode;
+  } finally {
+    await runLock.release();
+  }
 }
 
 main().catch((error: unknown) => {

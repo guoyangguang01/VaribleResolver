@@ -87,6 +87,8 @@ interface ProgramStudioApi {
   exportDiagnostics: (
     projectPath: string | null,
   ) => Promise<{ path: string; name: string } | null>;
+  acquireRunLock: (projectPath: string) => Promise<string>;
+  releaseRunLock: (token: string) => Promise<boolean>;
   setDirty: (dirty: boolean) => void;
   setTheme: (preference: "system" | "light" | "dark") => void;
 }

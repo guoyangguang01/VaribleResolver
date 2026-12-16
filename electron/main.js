@@ -29,6 +29,7 @@ import {
 } from "./projectSave.js";
 import { listFilesRelative } from "./fileListing.js";
 import { createDiagnosticsReport } from "./diagnostics.js";
+import { acquireProjectRunLock } from "./runLock.js";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 const softwareDirectory = resolveSoftwareDirectory({
@@ -37,6 +38,7 @@ const softwareDirectory = resolveSoftwareDirectory({
   environment: process.env,
 });
 const activeProgramRuns = new Map();
+const activeProjectRunLocks = new Map();
 
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_AWC_BYTES = 64 * 1024 * 1024;
@@ -741,6 +743,26 @@ ipcMain.handle("client:list-files", async (_event, request) => {
   return listFilesRelative(path.resolve(request.root), {
     recursive: request.recursive === true,
   });
+});
+
+ipcMain.handle("client:acquire-run-lock", async (_event, projectPath) => {
+  if (typeof projectPath !== "string" || !projectPath.trim()) {
+    throw new Error("运行锁需要有效的工程目录。");
+  }
+  const lock = await acquireProjectRunLock(path.resolve(projectPath), {
+    purpose: "desktop",
+  });
+  activeProjectRunLocks.set(lock.token, lock);
+  return lock.token;
+});
+
+ipcMain.handle("client:release-run-lock", async (_event, token) => {
+  if (typeof token !== "string") return false;
+  const lock = activeProjectRunLocks.get(token);
+  if (!lock) return false;
+  activeProjectRunLocks.delete(token);
+  await lock.release();
+  return true;
 });
 
 ipcMain.handle("client:export-diagnostics", async (_event, projectPath) => {

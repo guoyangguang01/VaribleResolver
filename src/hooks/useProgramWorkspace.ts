@@ -1875,9 +1875,11 @@ export function useProgramWorkspace() {
     }
     const controller = new AbortController();
     runAbortControllerRef.current = controller;
+    let runLockToken: string | null = null;
     try {
       const saved = await saveProjectFolder("auto");
       if (!saved) return;
+      runLockToken = await desktopApi.acquireRunLock(saved.path);
       const runWorkspace = await desktopApi.createRunWorkspace(saved.path);
       const runtimeProject = parseProjectFolder(
         {
@@ -2069,6 +2071,16 @@ export function useProgramWorkspace() {
     } catch (error) {
       setNotice({ tone: "error", text: errorMessage(error) });
     } finally {
+      if (runLockToken) {
+        try {
+          await desktopApi.releaseRunLock(runLockToken);
+        } catch (error) {
+          setNotice({
+            tone: "error",
+            text: `释放工程运行锁失败：${errorMessage(error)}`,
+          });
+        }
+      }
       if (runAbortControllerRef.current === controller) {
         runAbortControllerRef.current = null;
       }

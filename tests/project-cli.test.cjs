@@ -224,6 +224,10 @@ test("project CLI runs in an isolated workspace and extracts a new output", asyn
     const report = JSON.parse(stdout);
     assert.equal(report.schemaVersion, 4);
     assert.equal(report.execution.outputStatus, "ok");
+    await assert.rejects(
+      fs.access(path.join(project, ".program-studio-run.lock")),
+      /ENOENT/,
+    );
     assert.equal(report.execution.inputs[0].effectiveValue, "20");
     assert.equal(report.execution.outputs[0].value, "25");
     assert.equal(report.project.runPath, path.join(project, "run"));

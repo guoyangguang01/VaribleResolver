@@ -33,6 +33,10 @@ contextBridge.exposeInMainWorld("programStudio", {
     ipcRenderer.invoke("client:restore-project-backup", projectPath),
   exportDiagnostics: (projectPath) =>
     ipcRenderer.invoke("client:export-diagnostics", projectPath),
+  acquireRunLock: (projectPath) =>
+    ipcRenderer.invoke("client:acquire-run-lock", projectPath),
+  releaseRunLock: (token) =>
+    ipcRenderer.invoke("client:release-run-lock", token),
   setDirty: (dirty) => ipcRenderer.send("client:set-dirty", Boolean(dirty)),
   setTheme: (preference) =>
     ipcRenderer.send("client:set-theme", preference),
