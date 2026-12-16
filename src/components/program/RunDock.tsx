@@ -4,6 +4,7 @@ import type {
 } from "react";
 import type { OutputExtraction } from "../../lib/launcher";
 import type { EffectiveInputValue } from "../../lib/projectExecution";
+import type { ProjectOutputContractResult } from "../../lib/outputDiscovery";
 import { CopyIcon } from "./ProgramIcons";
 
 interface RunDockProps {
@@ -11,6 +12,7 @@ interface RunDockProps {
   commandPreview: string;
   isRunning: boolean;
   outputs: OutputExtraction[];
+  outputContracts: ProjectOutputContractResult[];
   runtimeResult: DesktopRunResult | null;
   runtimeInputs: EffectiveInputValue[];
   onCopyCommand: () => void;
@@ -25,6 +27,7 @@ export function RunDock({
   commandPreview,
   isRunning,
   outputs,
+  outputContracts,
   runtimeResult,
   runtimeInputs,
   onCopyCommand,
@@ -118,6 +121,12 @@ export function RunDock({
                 {runtimeResult.stdoutTruncated ||
                 runtimeResult.stderrTruncated
                   ? " · 日志已截断"
+                  : ""}
+                {outputContracts.length > 0
+                  ? ` · 输出契约 ${
+                      outputContracts.filter((item) => item.status === "found")
+                        .length
+                    }/${outputContracts.length}`
                   : ""}
               </span>
             </div>

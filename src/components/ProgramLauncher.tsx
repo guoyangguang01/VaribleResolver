@@ -60,6 +60,7 @@ export default function ProgramLauncher() {
     runtimeResult,
     runtimeInputs,
     outputs,
+    outputContracts,
     runDialogOpen,
     setRunDialogOpen,
     runPath,
@@ -355,6 +356,7 @@ export default function ProgramLauncher() {
           commandPreview={commandPreview}
           isRunning={isRunning}
           outputs={outputs}
+          outputContracts={outputContracts}
           onCopyCommand={() => void copyCommand()}
           onResetSize={() =>
             setLayout((current) => ({
@@ -469,6 +471,7 @@ export default function ProgramLauncher() {
           onCancel={cancelRunProgram}
           onStart={(overrides) => void runProgram(overrides)}
           outputs={outputs}
+          outputContracts={outputContracts}
           reportPath={runReportPath}
           runtimeInputs={runtimeInputs}
           runtimeResult={runtimeResult}

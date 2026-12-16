@@ -56,6 +56,7 @@ import {
   type ProjectOutputSpec,
 } from "../lib/projectFolder";
 import { convertAwcArchive } from "../lib/awcProject";
+import type { ProjectOutputContractResult } from "../lib/outputDiscovery";
 import type { ThemePreference } from "../lib/theme";
 import {
   executeProjectWithOverrides,
@@ -187,6 +188,9 @@ export function useProgramWorkspace() {
   >(null);
   const [notice, setNotice] = useState<RunnerNotice | null>(null);
   const [outputs, setOutputs] = useState<OutputExtraction[]>([]);
+  const [outputContracts, setOutputContracts] = useState<
+    ProjectOutputContractResult[]
+  >([]);
   const [runtimeInputs, setRuntimeInputs] = useState<EffectiveInputValue[]>(
     [],
   );
@@ -715,6 +719,7 @@ export function useProgramWorkspace() {
       activeReplacement?.path ?? nextFiles[0]?.path ?? null,
     );
     setOutputs([]);
+    setOutputContracts([]);
     setRuntimeResult(null);
     setRuntimeInputs([]);
     setRunDialogOpen(false);
@@ -824,6 +829,7 @@ export function useProgramWorkspace() {
     setLocatedBindingId(null);
     setSelectedParameterId(null);
     setOutputs([]);
+    setOutputContracts([]);
     setRuntimeResult(null);
     setRuntimeInputs([]);
     setRunDialogOpen(false);
@@ -1873,6 +1879,7 @@ export function useProgramWorkspace() {
       setRuntimeResult(result.runtime);
       setRuntimeInputs(result.inputs);
       setOutputs(result.outputs);
+      setOutputContracts(result.outputContracts);
       const runtimeInputValues = new Map(
         result.inputs.map((input) => [
           input.parameterKey,
@@ -1935,6 +1942,27 @@ export function useProgramWorkspace() {
         });
         return;
       }
+      if (result.outputStatus === "failed") {
+        const contractMessages = result.outputContracts
+          .filter(
+            (contract) =>
+              contract.status !== "found" &&
+              contract.status !== "missingOptional",
+          )
+          .map((contract) => contract.message)
+          .filter(Boolean);
+        const failedOutputs = result.outputs
+          .filter((output) => output.error)
+          .map((output) => `${output.name}：${output.error}`);
+        setNotice({
+          tone: "error",
+          text: `程序已完成，但输出契约失败：${
+            [...contractMessages, ...failedOutputs].join("；") ||
+            "输出参数提取失败。"
+          }`,
+        });
+        return;
+      }
       if (afterReportError !== null) {
         setNotice({
           tone: "error",
@@ -1976,6 +2004,7 @@ export function useProgramWorkspace() {
     setRuntimeResult(null);
     setRuntimeInputs([]);
     setOutputs([]);
+    setOutputContracts([]);
   };
 
   const copyCommand = async () => {
@@ -2085,6 +2114,6 @@ export function useProgramWorkspace() {
 
 
   return {
-    layout, setLayout, beginResize, resizeWithKeyboard, themePreference, resolvedTheme, themeMenuRef, changeTheme, files, projectName, setProjectName, projectPath, activeFilePath, setActiveFilePath, selection, setSelection, bindings, program, setProgram, argumentText, setArgumentText, workingDirectory, setWorkingDirectory, timeoutMs, setTimeoutMs, launchMode, setLaunchMode, locatorMode, setLocatorMode, editingBindingId, locatorModeValues, parameterQuery, setParameterQuery, parameterDirection, setParameterDirection, collapsedTreeKeys, setCollapsedTreeKeys, locatedBindingId, selectedParameterId, notice, setNotice, isRunning, runtimeResult, runtimeInputs, outputs, runDialogOpen, setRunDialogOpen, runPath, runReportPath, editorContextMenu, setEditorContextMenu, leftSidebarTab, setLeftSidebarTab, inspectorTab, setInspectorTab, inspectorDrawerOpen, setInspectorDrawerOpen, pendingProjectAction, fileInputRef, editorRef, editorContextMenuRef, isDirty, activeFile, selectedText, editorContextText, outputsByParameterKey, editingBinding, visibleBindings, parameterFileGroups, selectedParameter, commandPreview, selectedBinding, editorHighlightRanges, updateFile, openFiles, loadFa1Example, saveProjectFolder, requestNewProject, requestOpenProject, requestImportAwc, requestImportProjectPackage, exportProjectPackage, cancelPendingProjectAction, confirmPendingProjectAction, removeFile, moveFile, addBinding, handleEditorContextMenu, addFreeParameter, updateBinding, removeBinding, locateBinding, beginEditLocator, cancelLocatorEdit, applyLocatorEdit, handleEditorDoubleClick, runProgram, cancelRunProgram, openRunParameters, copyCommand, handleFileInput, updateLocatorValue, openProjectFolder,
+    layout, setLayout, beginResize, resizeWithKeyboard, themePreference, resolvedTheme, themeMenuRef, changeTheme, files, projectName, setProjectName, projectPath, activeFilePath, setActiveFilePath, selection, setSelection, bindings, program, setProgram, argumentText, setArgumentText, workingDirectory, setWorkingDirectory, timeoutMs, setTimeoutMs, launchMode, setLaunchMode, locatorMode, setLocatorMode, editingBindingId, locatorModeValues, parameterQuery, setParameterQuery, parameterDirection, setParameterDirection, collapsedTreeKeys, setCollapsedTreeKeys, locatedBindingId, selectedParameterId, notice, setNotice, isRunning, runtimeResult, runtimeInputs, outputs, outputContracts, runDialogOpen, setRunDialogOpen, runPath, runReportPath, editorContextMenu, setEditorContextMenu, leftSidebarTab, setLeftSidebarTab, inspectorTab, setInspectorTab, inspectorDrawerOpen, setInspectorDrawerOpen, pendingProjectAction, fileInputRef, editorRef, editorContextMenuRef, isDirty, activeFile, selectedText, editorContextText, outputsByParameterKey, editingBinding, visibleBindings, parameterFileGroups, selectedParameter, commandPreview, selectedBinding, editorHighlightRanges, updateFile, openFiles, loadFa1Example, saveProjectFolder, requestNewProject, requestOpenProject, requestImportAwc, requestImportProjectPackage, exportProjectPackage, cancelPendingProjectAction, confirmPendingProjectAction, removeFile, moveFile, addBinding, handleEditorContextMenu, addFreeParameter, updateBinding, removeBinding, locateBinding, beginEditLocator, cancelLocatorEdit, applyLocatorEdit, handleEditorDoubleClick, runProgram, cancelRunProgram, openRunParameters, copyCommand, handleFileInput, updateLocatorValue, openProjectFolder,
   };
 }

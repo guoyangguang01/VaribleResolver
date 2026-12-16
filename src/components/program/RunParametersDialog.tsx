@@ -11,12 +11,14 @@ import type {
   ProjectProgramResult,
   ProjectInputOverride,
 } from "../../lib/projectExecution";
+import type { ProjectOutputContractResult } from "../../lib/outputDiscovery";
 
 interface RunParametersDialogProps {
   bindings: LaunchBinding[];
   commandPreview: string;
   isRunning: boolean;
   outputs: OutputExtraction[];
+  outputContracts: ProjectOutputContractResult[];
   runtimeInputs: EffectiveInputValue[];
   runtimeResult: ProjectProgramResult | null;
   runPath: string | null;
@@ -47,6 +49,7 @@ export function RunParametersDialog({
   commandPreview,
   isRunning,
   outputs,
+  outputContracts,
   runtimeInputs,
   runtimeResult,
   runPath,
@@ -369,6 +372,31 @@ export function RunParametersDialog({
           {runtimeResult?.error && (
             <div className="run-window-execution-error">
               {runtimeResult.error}
+            </div>
+          )}
+          {outputContracts.length > 0 && (
+            <div className="run-window-output-contracts">
+              {outputContracts.map((contract) => (
+                <div
+                  className={
+                    contract.status === "found" ||
+                    contract.status === "missingOptional"
+                      ? ""
+                      : "is-error"
+                  }
+                  key={contract.outputName}
+                  title={contract.message ?? contract.expected}
+                >
+                  <strong>{contract.outputName}</strong>
+                  <span>
+                    {contract.status === "found"
+                      ? `发现 ${contract.matchedFiles.length} 个文件`
+                      : contract.status === "missingOptional"
+                        ? "可选输出未产生文件"
+                        : contract.message ?? contract.status}
+                  </span>
+                </div>
+              ))}
             </div>
           )}
           <div className="run-window-command">

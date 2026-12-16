@@ -2799,6 +2799,41 @@ body.is-resizing * {
   white-space: nowrap;
 }
 
+.run-window-output-contracts {
+  display: grid;
+  gap: 4px;
+}
+
+.run-window-output-contracts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+
+.run-window-output-contracts > div.is-error {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.run-window-output-contracts strong {
+  flex: 0 0 auto;
+  color: var(--text-primary);
+}
+
+.run-window-output-contracts span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .run-window-command {
   display: grid;
   min-width: 0;
