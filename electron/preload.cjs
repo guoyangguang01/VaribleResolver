@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("programStudio", {
   isDesktop: true,
+  platform: process.platform,
   selectFiles: () => ipcRenderer.invoke("client:select-files"),
   readFiles: (filePaths) =>
     ipcRenderer.invoke("client:read-files", filePaths),

@@ -909,20 +909,29 @@ export function interpolateArguments(
   return interpolated;
 }
 
-function quoteCommandArgument(argument: string): string {
-  if (argument && !/[\s"]/u.test(argument)) return argument;
-  return `"${argument.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/g, "$1$1")}"`;
+function quoteCommandArgument(argument: string, platform: string): string {
+  if (platform === "win32") {
+    if (argument && !/[\s"]/u.test(argument)) return argument;
+    return `"${argument.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/g, "$1$1")}"`;
+  }
+  if (argument && /^[A-Za-z0-9_@%+=:,./-]+$/.test(argument)) {
+    return argument;
+  }
+  return `'${argument.replace(/'/g, `'\\''`)}'`;
 }
 
 export function buildLaunchCommand(
   program: string,
   argumentText: string,
   bindings: LaunchBinding[],
+  platform = "win32",
 ): string {
   if (!program.trim()) return "";
   const args = interpolateArguments(
     parseCommandArguments(argumentText),
     bindings,
   );
-  return [program.trim(), ...args].map(quoteCommandArgument).join(" ");
+  return [program.trim(), ...args]
+    .map((argument) => quoteCommandArgument(argument, platform))
+    .join(" ");
 }

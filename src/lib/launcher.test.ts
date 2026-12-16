@@ -569,6 +569,7 @@ test("parses quoted arguments, interpolates parameters, and builds a command", (
     "C:\\Tools\\solver.exe",
     '--input "case one.ccl" --mode @config[In].mode',
     [binding],
+    "win32",
   );
 
   assert.deepEqual(args, [
@@ -580,6 +581,33 @@ test("parses quoted arguments, interpolates parameters, and builds a command", (
   assert.equal(
     command,
     'C:\\Tools\\solver.exe --input "case one.ccl" --mode "careful mode"',
+  );
+});
+
+test("quotes command preview arguments for POSIX shells", () => {
+  const sourceFile = file("config.ccl", "mode = fast");
+  const binding = {
+    ...selectedBinding(sourceFile, "fast", "input"),
+    name: "mode",
+    value: "careful mode",
+  };
+  assert.equal(
+    buildLaunchCommand(
+      "/opt/solver",
+      "--input \"case one.ccl\" --mode @config[In].mode",
+      [binding],
+      "linux",
+    ),
+    "/opt/solver --input 'case one.ccl' --mode 'careful mode'",
+  );
+  assert.equal(
+    buildLaunchCommand(
+      "/opt/solver",
+      "--note \"it's ready\"",
+      [],
+      "linux",
+    ),
+    "/opt/solver --note 'it'\\''s ready'",
   );
 });
 

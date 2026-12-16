@@ -33,7 +33,7 @@ const EXIT_PROGRAM_FAILED = 2;
 function usage(): string {
   return [
     "用法：",
-    "  Program Studio.exe --project <工程目录> [选项]",
+    "  Program Studio --project <工程目录> [选项]",
     "  npm run project:run -- --project <工程目录> [选项]",
     "",
     "选项：",

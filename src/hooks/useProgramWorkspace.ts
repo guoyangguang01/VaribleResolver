@@ -429,11 +429,16 @@ export function useProgramWorkspace() {
   );
   const commandPreview = useMemo(() => {
     try {
-      return buildLaunchCommand(program, argumentText, previewBindings);
+      return buildLaunchCommand(
+        program,
+        argumentText,
+        previewBindings,
+        desktopApi?.platform ?? "win32",
+      );
     } catch (error) {
       return `参数错误：${errorMessage(error)}`;
     }
-  }, [argumentText, previewBindings, program]);
+  }, [argumentText, desktopApi?.platform, previewBindings, program]);
   const selectedBinding = useMemo(() => {
     if (
       !activeFile ||

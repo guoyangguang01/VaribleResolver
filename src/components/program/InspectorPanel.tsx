@@ -437,7 +437,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
             <span>程序路径</span>
             <input
               onChange={(event) => props.setProgram(event.target.value)}
-              placeholder="例如 C:\Tools\solver.exe"
+              placeholder="例如 /opt/solver 或 C:\Tools\solver.exe"
               value={props.program}
             />
           </label>

@@ -32,6 +32,7 @@ interface DesktopRunResult {
 
 interface ProgramStudioApi {
   isDesktop: true;
+  platform: string;
   selectFiles: () => Promise<DesktopFilePayload[]>;
   readFiles: (filePaths: string[]) => Promise<DesktopFilePayload[]>;
   openAwcProject: () => Promise<DesktopAwcArchivePayload | null>;
