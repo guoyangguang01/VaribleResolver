@@ -63,7 +63,7 @@ test("local executor checks targets and allows a configured external cwd", async
     );
     await fs.writeFile(
       path.join(root, "files", "macro.txt"),
-      "#UCW_PRJ_DIR#\\files\\case.ccl\n#UCW_EXE_DIR#\\bin\\tool.exe\n",
+      "#UCW_PRJ_DIR#/files/case.ccl\n#UCW_EXE_DIR#/bin/tool.exe\n",
       "utf8",
     );
     const adapter = createLocalExecutionAdapter({
@@ -74,7 +74,7 @@ test("local executor checks targets and allows a configured external cwd", async
     await adapter.prepareRunWorkspace?.();
     assert.equal(
       await fs.readFile(path.join(root, "files", "macro.txt"), "utf8"),
-      `${root}\\files\\case.ccl\n${software}\\bin\\tool.exe\n`,
+      `${root}/files/case.ccl\n${software}/bin/tool.exe\n`,
     );
 
     await adapter.checkRunTargets?.({

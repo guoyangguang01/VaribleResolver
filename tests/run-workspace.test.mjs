@@ -153,7 +153,7 @@ test("creates an isolated run workspace without stale reference outputs", async 
     );
     await fs.writeFile(
       path.join(project, "files", "macro.txt"),
-      "#UCW_PRJ_DIR#\\files\\report.txt\n#UCW_EXE_DIR#\\bin\\helper.exe\n",
+      "#UCW_PRJ_DIR#/files/report.txt\n#UCW_EXE_DIR#/bin/helper.exe\n",
       "utf8",
     );
     await writeJson(path.join(project, "project.json"), {
@@ -191,7 +191,7 @@ test("creates an isolated run workspace without stale reference outputs", async 
         path.join(run.path, "files", "macro.txt"),
         "utf8",
       ),
-      "#UCW_PRJ_DIR#\\files\\report.txt\n#UCW_EXE_DIR#\\bin\\helper.exe\n",
+      "#UCW_PRJ_DIR#/files/report.txt\n#UCW_EXE_DIR#/bin/helper.exe\n",
     );
     assert.equal(
       await fs.readFile(
@@ -204,19 +204,18 @@ test("creates an isolated run workspace without stale reference outputs", async 
       () => fs.access(path.join(run.path, "files", "report.txt")),
       /ENOENT/,
     );
-    await prepareProjectRunWorkspace(run.path, {
-      softwareDirectory: "D:\\Program Studio",
-    });
+    const softwareDirectory = path.join(root, "Program Studio");
+    await prepareProjectRunWorkspace(run.path, { softwareDirectory });
     assert.equal(
       await fs.readFile(
         path.join(run.path, "files", "macro.txt"),
         "utf8",
       ),
-      `${run.path}\\files\\report.txt\nD:\\Program Studio\\bin\\helper.exe\n`,
+      `${run.path}/files/report.txt\n${softwareDirectory}/bin/helper.exe\n`,
     );
     await fs.writeFile(
       path.join(run.path, "files", "input.ccl"),
-      `temperature = ${run.path}\\files\\report.txt\n`,
+      `temperature = ${run.path}/files/report.txt\n`,
       "utf8",
     );
     assert.equal(
@@ -224,7 +223,7 @@ test("creates an isolated run workspace without stale reference outputs", async 
         path.join(run.path, "files", "input.ccl"),
         "utf8",
       ),
-      `temperature = ${run.path}\\files\\report.txt\n`,
+      `temperature = ${run.path}/files/report.txt\n`,
     );
     assert.equal(
       await fs.readFile(
