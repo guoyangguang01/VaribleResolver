@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld("programStudio", {
     ipcRenderer.invoke("client:check-run-targets", request),
   runProgram: (request) =>
     ipcRenderer.invoke("client:run-program", request),
+  cancelProgram: (requestId) =>
+    ipcRenderer.invoke("client:cancel-program", requestId),
   setDirty: (dirty) => ipcRenderer.send("client:set-dirty", Boolean(dirty)),
   setTheme: (preference) =>
     ipcRenderer.send("client:set-theme", preference),

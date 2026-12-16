@@ -42,6 +42,7 @@ interface InspectorPanelProps {
   program: string;
   selectedParameter: LaunchBinding | null;
   tab: InspectorTab;
+  timeoutMs: string;
   workingDirectory: string;
   onApplyLocator: () => void;
   onBeginEditLocator: (binding: LaunchBinding) => void;
@@ -54,6 +55,7 @@ interface InspectorPanelProps {
   setLocatorMode: Dispatch<SetStateAction<LaunchLocatorMode>>;
   setProgram: Dispatch<SetStateAction<string>>;
   setTab: Dispatch<SetStateAction<InspectorTab>>;
+  setTimeoutMs: Dispatch<SetStateAction<string>>;
   setWorkingDirectory: Dispatch<SetStateAction<string>>;
   updateBinding: (
     key: string,
@@ -456,6 +458,23 @@ export function InspectorPanel(props: InspectorPanelProps) {
               }
               placeholder="files"
               value={props.workingDirectory}
+            />
+          </label>
+          <label className="runner-field">
+            <span>超时（毫秒）</span>
+            <input
+              inputMode="numeric"
+              min={1}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === "" || /^[1-9]\d*$/.test(value)) {
+                  props.setTimeoutMs(value);
+                }
+              }}
+              placeholder="留空表示不超时"
+              step={1}
+              type="number"
+              value={props.timeoutMs}
             />
           </label>
         </div>

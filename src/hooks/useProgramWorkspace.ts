@@ -101,6 +101,14 @@ const EMPTY_PROJECT_REVISION = projectRevision({
   bindings: [],
   modules: [],
 });
+
+function timeoutMsFromInput(value: string): number | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (!/^[1-9]\d*$/.test(trimmed)) return undefined;
+  return Number(trimmed);
+}
+
 type NoticeTone = "neutral" | "success" | "error";
 type PendingProjectAction = "new" | "open" | "awc" | "package";
 type ParsedProjectFolder = ReturnType<typeof parseProjectFolder>;
@@ -152,6 +160,7 @@ export function useProgramWorkspace() {
   const [program, setProgram] = useState("");
   const [argumentText, setArgumentText] = useState("");
   const [workingDirectory, setWorkingDirectory] = useState("");
+  const [timeoutMs, setTimeoutMs] = useState("");
   const [launchMode, setLaunchMode] =
     useState<ProjectLaunchMode>("direct");
   const [projectOutputs, setProjectOutputs] =
@@ -207,6 +216,7 @@ export function useProgramWorkspace() {
   const editorRef = useRef<SourceEditorHandle>(null);
   const editorContextMenuRef = useRef<HTMLDivElement>(null);
   const themeMenuRef = useRef<HTMLDetailsElement>(null);
+  const runAbortControllerRef = useRef<AbortController | null>(null);
   const defaultProjectLoadStartedRef = useRef(false);
   const filesRef = useRef(files);
   const bindingsRef = useRef(bindings);
@@ -221,6 +231,7 @@ export function useProgramWorkspace() {
         arguments: argumentText,
         workingDirectory,
         launchMode,
+        timeoutMs: timeoutMsFromInput(timeoutMs),
         outputs: projectOutputs,
         files,
         bindings,
@@ -235,6 +246,7 @@ export function useProgramWorkspace() {
       program,
       projectName,
       projectModules,
+      timeoutMs,
       workingDirectory,
     ],
   );
@@ -795,6 +807,7 @@ export function useProgramWorkspace() {
     setProgram("");
     setArgumentText("");
     setWorkingDirectory("");
+    setTimeoutMs("");
     setLaunchMode("direct");
     setProjectOutputs(undefined);
     setLocatorMode("auto");
@@ -873,6 +886,11 @@ export function useProgramWorkspace() {
     setProgram(parsed.launch.program);
     setArgumentText(parsed.launch.arguments);
     setWorkingDirectory(parsed.launch.workingDirectory);
+    setTimeoutMs(
+      parsed.launch.timeoutMs !== undefined
+        ? String(parsed.launch.timeoutMs)
+        : "",
+    );
     setLaunchMode(parsed.launch.mode);
     setProjectOutputs(parsed.outputs);
     setActiveFilePath(loadedFiles[0]?.path ?? null);
@@ -893,6 +911,7 @@ export function useProgramWorkspace() {
         arguments: parsed.launch.arguments,
         workingDirectory: parsed.launch.workingDirectory,
         launchMode: parsed.launch.mode,
+        timeoutMs: parsed.launch.timeoutMs,
         outputs: parsed.outputs,
         files: loadedFiles,
         bindings: parsed.bindings,
@@ -987,6 +1006,7 @@ export function useProgramWorkspace() {
         arguments: argumentText,
         workingDirectory,
         launchMode,
+        timeoutMs: timeoutMsFromInput(timeoutMs),
         outputs: projectOutputs,
         files,
         bindings,
@@ -1037,6 +1057,7 @@ export function useProgramWorkspace() {
           arguments: argumentText,
           workingDirectory,
           launchMode,
+          timeoutMs: timeoutMsFromInput(timeoutMs),
           outputs: payload.outputs.outputs,
           files: savedFiles,
           bindings: savedBindings,
@@ -1756,6 +1777,8 @@ export function useProgramWorkspace() {
       setNotice({ tone: "error", text: "请先填写程序路径。" });
       return;
     }
+    const controller = new AbortController();
+    runAbortControllerRef.current = controller;
     try {
       const saved = await saveProjectFolder("auto");
       if (!saved) return;
@@ -1817,6 +1840,7 @@ export function useProgramWorkspace() {
         overrides,
         projectDirectory: runWorkspace.path,
         softwareDirectory: runWorkspace.softwareDirectory,
+        signal: controller.signal,
         onBeforeRun: async ({ inputs, outputs }) => {
           const beforeReport = buildRunParameterBeforeReport({
             bindings: runtimeProject.bindings,
@@ -1896,7 +1920,11 @@ export function useProgramWorkspace() {
         setNotice({
           tone: "error",
           text: result.runtime.error
-            ? `程序运行失败：${result.runtime.error}${reportError}`
+            ? `${
+                result.runtime.status === "failed"
+                  ? "程序运行失败："
+                  : ""
+              }${result.runtime.error}${reportError}`
             : `程序退出码：${result.runtime.exitCode ?? "unknown"}${reportError}`,
         });
         return;
@@ -1920,8 +1948,18 @@ export function useProgramWorkspace() {
     } catch (error) {
       setNotice({ tone: "error", text: errorMessage(error) });
     } finally {
+      if (runAbortControllerRef.current === controller) {
+        runAbortControllerRef.current = null;
+      }
       setIsRunning(false);
     }
+  };
+
+  const cancelRunProgram = () => {
+    const controller = runAbortControllerRef.current;
+    if (!controller || controller.signal.aborted) return;
+    controller.abort();
+    setNotice({ tone: "neutral", text: "正在取消程序运行..." });
   };
 
   const openRunParameters = () => {
@@ -2041,6 +2079,6 @@ export function useProgramWorkspace() {
 
 
   return {
-    layout, setLayout, beginResize, resizeWithKeyboard, themePreference, resolvedTheme, themeMenuRef, changeTheme, files, projectName, setProjectName, projectPath, activeFilePath, setActiveFilePath, selection, setSelection, bindings, program, setProgram, argumentText, setArgumentText, workingDirectory, setWorkingDirectory, launchMode, setLaunchMode, locatorMode, setLocatorMode, editingBindingId, locatorModeValues, parameterQuery, setParameterQuery, parameterDirection, setParameterDirection, collapsedTreeKeys, setCollapsedTreeKeys, locatedBindingId, selectedParameterId, notice, setNotice, isRunning, runtimeResult, runtimeInputs, outputs, runDialogOpen, setRunDialogOpen, runPath, runReportPath, editorContextMenu, setEditorContextMenu, leftSidebarTab, setLeftSidebarTab, inspectorTab, setInspectorTab, inspectorDrawerOpen, setInspectorDrawerOpen, pendingProjectAction, fileInputRef, editorRef, editorContextMenuRef, isDirty, activeFile, selectedText, editorContextText, outputsByParameterKey, editingBinding, visibleBindings, parameterFileGroups, selectedParameter, commandPreview, selectedBinding, editorHighlightRanges, updateFile, openFiles, loadFa1Example, saveProjectFolder, requestNewProject, requestOpenProject, requestImportAwc, requestImportProjectPackage, exportProjectPackage, cancelPendingProjectAction, confirmPendingProjectAction, removeFile, moveFile, addBinding, handleEditorContextMenu, addFreeParameter, updateBinding, removeBinding, locateBinding, beginEditLocator, cancelLocatorEdit, applyLocatorEdit, handleEditorDoubleClick, runProgram, openRunParameters, copyCommand, handleFileInput, updateLocatorValue, openProjectFolder,
+    layout, setLayout, beginResize, resizeWithKeyboard, themePreference, resolvedTheme, themeMenuRef, changeTheme, files, projectName, setProjectName, projectPath, activeFilePath, setActiveFilePath, selection, setSelection, bindings, program, setProgram, argumentText, setArgumentText, workingDirectory, setWorkingDirectory, timeoutMs, setTimeoutMs, launchMode, setLaunchMode, locatorMode, setLocatorMode, editingBindingId, locatorModeValues, parameterQuery, setParameterQuery, parameterDirection, setParameterDirection, collapsedTreeKeys, setCollapsedTreeKeys, locatedBindingId, selectedParameterId, notice, setNotice, isRunning, runtimeResult, runtimeInputs, outputs, runDialogOpen, setRunDialogOpen, runPath, runReportPath, editorContextMenu, setEditorContextMenu, leftSidebarTab, setLeftSidebarTab, inspectorTab, setInspectorTab, inspectorDrawerOpen, setInspectorDrawerOpen, pendingProjectAction, fileInputRef, editorRef, editorContextMenuRef, isDirty, activeFile, selectedText, editorContextText, outputsByParameterKey, editingBinding, visibleBindings, parameterFileGroups, selectedParameter, commandPreview, selectedBinding, editorHighlightRanges, updateFile, openFiles, loadFa1Example, saveProjectFolder, requestNewProject, requestOpenProject, requestImportAwc, requestImportProjectPackage, exportProjectPackage, cancelPendingProjectAction, confirmPendingProjectAction, removeFile, moveFile, addBinding, handleEditorContextMenu, addFreeParameter, updateBinding, removeBinding, locateBinding, beginEditLocator, cancelLocatorEdit, applyLocatorEdit, handleEditorDoubleClick, runProgram, cancelRunProgram, openRunParameters, copyCommand, handleFileInput, updateLocatorValue, openProjectFolder,
   };
 }

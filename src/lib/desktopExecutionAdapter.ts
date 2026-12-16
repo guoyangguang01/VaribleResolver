@@ -57,14 +57,39 @@ export function createDesktopExecutionAdapter(
       });
     },
     async runProgram(request: ProjectProgramRequest) {
-      return api.runProgram({
-        mode: request.mode,
-        program: request.program,
-        args: request.args,
-        cwd: request.cwd,
-        environment: request.environment,
-        timeoutMs: request.timeoutMs,
-      }) as Promise<ProjectProgramResult>;
+      if (request.signal?.aborted) {
+        return {
+          status: "cancelled",
+          exitCode: null,
+          signal: null,
+          error: "程序运行已取消。",
+          stdout: "",
+          stderr: "",
+          stdoutTruncated: false,
+          stderrTruncated: false,
+          durationMs: 0,
+        } satisfies ProjectProgramResult;
+      }
+      const requestId = `program-${Date.now()}-${Math.random()
+        .toString(36)
+        .slice(2)}`;
+      const cancel = () => {
+        void api.cancelProgram(requestId);
+      };
+      request.signal?.addEventListener("abort", cancel, { once: true });
+      try {
+        return (await api.runProgram({
+          mode: request.mode,
+          program: request.program,
+          args: request.args,
+          cwd: request.cwd,
+          environment: request.environment,
+          timeoutMs: request.timeoutMs,
+          requestId,
+        })) as ProjectProgramResult;
+      } finally {
+        request.signal?.removeEventListener("abort", cancel);
+      }
     },
   };
 }

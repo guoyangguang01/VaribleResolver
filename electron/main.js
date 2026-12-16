@@ -29,6 +29,7 @@ const softwareDirectory = resolveSoftwareDirectory({
   execPath: process.execPath,
   environment: process.env,
 });
+const activeProgramRuns = new Map();
 
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_AWC_BYTES = 64 * 1024 * 1024;
@@ -705,6 +706,10 @@ function normalizeProgramRequest(request) {
       : undefined;
   const mode =
     request.mode === "shell" ? "shell" : "direct";
+  const requestId =
+    typeof request.requestId === "string" && request.requestId.trim()
+      ? request.requestId.trim()
+      : undefined;
   let timeoutMs;
   if (request.timeoutMs !== undefined) {
     if (
@@ -734,6 +739,7 @@ function normalizeProgramRequest(request) {
     cwd,
     environment,
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+    ...(requestId ? { requestId } : {}),
   };
 }
 
@@ -742,7 +748,33 @@ ipcMain.handle("client:check-run-targets", async (_event, request) => {
 });
 
 ipcMain.handle("client:run-program", async (_event, request) => {
-  return runProgram(normalizeProgramRequest(request));
+  const normalized = normalizeProgramRequest(request);
+  const { requestId, ...programRequest } = normalized;
+  const controller = new AbortController();
+  if (requestId) {
+    if (activeProgramRuns.has(requestId)) {
+      throw new Error(`运行请求标识重复：${requestId}`);
+    }
+    activeProgramRuns.set(requestId, controller);
+  }
+  try {
+    return await runProgram({
+      ...programRequest,
+      signal: controller.signal,
+    });
+  } finally {
+    if (requestId && activeProgramRuns.get(requestId) === controller) {
+      activeProgramRuns.delete(requestId);
+    }
+  }
+});
+
+ipcMain.handle("client:cancel-program", async (_event, requestId) => {
+  if (typeof requestId !== "string") return false;
+  const controller = activeProgramRuns.get(requestId);
+  if (!controller) return false;
+  controller.abort();
+  return true;
 });
 
 const cliArguments = projectCliArguments();

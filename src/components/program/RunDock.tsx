@@ -55,6 +55,10 @@ export function RunDock({
               ? "程序运行中"
               : runtimeResult?.status === "completed"
                 ? "上次运行完成"
+                : runtimeResult?.status === "timedOut"
+                  ? "上次运行超时"
+                  : runtimeResult?.status === "cancelled"
+                    ? "上次运行已取消"
                 : runtimeResult
                   ? "上次运行失败"
                   : "等待运行"}
@@ -100,7 +104,13 @@ export function RunDock({
           <div className={`runner-runtime is-${runtimeResult.status}`}>
             <div className="runner-runtime-heading">
               <strong>
-                {runtimeResult.status === "completed" ? "运行完成" : "运行失败"}
+                {runtimeResult.status === "completed"
+                  ? "运行完成"
+                  : runtimeResult.status === "timedOut"
+                    ? "运行超时"
+                    : runtimeResult.status === "cancelled"
+                      ? "运行已取消"
+                      : "运行失败"}
               </strong>
               <span>
                 退出码 {runtimeResult.exitCode ?? "—"} ·{" "}

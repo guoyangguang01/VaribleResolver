@@ -69,7 +69,9 @@ interface ProgramStudioApi {
     cwd?: string;
     environment?: Record<string, string>;
     timeoutMs?: number;
+    requestId?: string;
   }) => Promise<DesktopRunResult>;
+  cancelProgram: (requestId: string) => Promise<boolean>;
   setDirty: (dirty: boolean) => void;
   setTheme: (preference: "system" | "light" | "dark") => void;
 }

@@ -38,6 +38,8 @@ export default function ProgramLauncher() {
     setArgumentText,
     workingDirectory,
     setWorkingDirectory,
+    timeoutMs,
+    setTimeoutMs,
     launchMode,
     setLaunchMode,
     locatorMode,
@@ -110,6 +112,7 @@ export default function ProgramLauncher() {
     applyLocatorEdit,
     handleEditorDoubleClick,
     runProgram,
+    cancelRunProgram,
     openRunParameters,
     copyCommand,
     handleFileInput,
@@ -337,8 +340,10 @@ export default function ProgramLauncher() {
             setLocatorMode={setLocatorMode}
             setProgram={setProgram}
             setTab={setInspectorTab}
+            setTimeoutMs={setTimeoutMs}
             setWorkingDirectory={setWorkingDirectory}
             tab={inspectorTab}
+            timeoutMs={timeoutMs}
             updateBinding={updateBinding}
             updateLocatorValue={updateLocatorValue}
             workingDirectory={workingDirectory}
@@ -461,6 +466,7 @@ export default function ProgramLauncher() {
           commandPreview={commandPreview}
           isRunning={isRunning}
           onClose={() => setRunDialogOpen(false)}
+          onCancel={cancelRunProgram}
           onStart={(overrides) => void runProgram(overrides)}
           outputs={outputs}
           reportPath={runReportPath}

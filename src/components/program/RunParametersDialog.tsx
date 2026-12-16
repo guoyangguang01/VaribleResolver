@@ -21,6 +21,7 @@ interface RunParametersDialogProps {
   runtimeResult: ProjectProgramResult | null;
   runPath: string | null;
   reportPath: string | null;
+  onCancel: () => void;
   onClose: () => void;
   onStart: (overrides: ProjectInputOverride[]) => void;
 }
@@ -50,6 +51,7 @@ export function RunParametersDialog({
   runtimeResult,
   runPath,
   reportPath,
+  onCancel,
   onClose,
   onStart,
 }: RunParametersDialogProps) {
@@ -433,6 +435,15 @@ export function RunParametersDialog({
           <button className="is-secondary" onClick={onClose} type="button">
             关闭
           </button>
+          {isRunning && (
+            <button
+              className="is-secondary"
+              onClick={onCancel}
+              type="button"
+            >
+              取消运行
+            </button>
+          )}
           <button
             className="is-primary"
             disabled={isRunning}
