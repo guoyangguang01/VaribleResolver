@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { spawn } from "node:child_process";
 
 function pathTools(platform) {
   return platform === "win32" ? path.win32 : path.posix;
@@ -154,4 +155,53 @@ export function normalizeNativeDirectory(
   return platform === "win32"
     ? String(directory).replace(/\//g, "\\")
     : String(directory);
+}
+
+export function terminateProcessTree(
+  child,
+  platform = process.platform,
+) {
+  const pid = child?.pid;
+  if (!pid) return;
+  if (platform === "win32") {
+    const killer = spawn(
+      "taskkill",
+      ["/PID", String(pid), "/T", "/F"],
+      { windowsHide: true, stdio: "ignore" },
+    );
+    const fallback = () => {
+      try {
+        child.kill();
+      } catch {
+        // The child may already have exited.
+      }
+    };
+    killer.once("error", fallback);
+    killer.once("close", (code) => {
+      if (code !== 0) fallback();
+    });
+    return;
+  }
+  try {
+    process.kill(-pid, "SIGTERM");
+  } catch {
+    try {
+      child.kill("SIGTERM");
+    } catch {
+      return;
+    }
+  }
+  const forceTimer = setTimeout(() => {
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // The child may already have exited.
+      }
+    }
+  }, 750);
+  forceTimer.unref?.();
 }

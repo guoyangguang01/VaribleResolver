@@ -391,6 +391,31 @@ test("project CLI returns non-zero when the target program fails", async () => {
     assert.equal(failedReport.execution.runtime.status, "failed");
     assert.equal(failedReport.execution.runtime.exitCode, 7);
 
+    await fs.writeFile(
+      path.join(project, "files", "runner.cjs"),
+      "setInterval(() => {}, 1000);\n",
+      "utf8",
+    );
+    await writeJson(path.join(project, "launch.json"), {
+      mode: "direct",
+      program: process.execPath,
+      arguments: "runner.cjs",
+      workingDirectory: "files",
+      timeoutMs: 100,
+    });
+    const timedOut = await runCommand(
+      process.execPath,
+      [
+        path.join(process.cwd(), "scripts", "run-project.ts"),
+        "--project",
+        project,
+      ],
+      process.cwd(),
+    );
+    assert.equal(timedOut.code, 3);
+    const timedOutReport = JSON.parse(timedOut.stdout);
+    assert.equal(timedOutReport.execution.runtime.status, "timedOut");
+
     await writeJson(path.join(project, "launch.json"), {
       mode: "direct",
       program: path.join(root, "missing-program.exe"),

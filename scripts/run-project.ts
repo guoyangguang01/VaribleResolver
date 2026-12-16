@@ -275,6 +275,7 @@ async function loadProject(
       workingDirectory: parsed.launch.workingDirectory,
       launchMode: parsed.launch.mode,
       environment: parsed.launch.environment,
+      timeoutMs: parsed.launch.timeoutMs,
       files: parsed.files,
       bindings: parsed.bindings,
     },
@@ -313,7 +314,13 @@ async function main() {
     adapter,
   });
   const exitCode =
-    execution.runtime.status === "completed" ? 0 : EXIT_PROGRAM_FAILED;
+    execution.runtime.status === "completed"
+      ? 0
+      : execution.runtime.status === "timedOut"
+        ? 3
+        : execution.runtime.status === "cancelled"
+          ? 4
+          : EXIT_PROGRAM_FAILED;
 
   console.log(
     JSON.stringify(

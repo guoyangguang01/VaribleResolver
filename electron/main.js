@@ -705,6 +705,17 @@ function normalizeProgramRequest(request) {
       : undefined;
   const mode =
     request.mode === "shell" ? "shell" : "direct";
+  let timeoutMs;
+  if (request.timeoutMs !== undefined) {
+    if (
+      typeof request.timeoutMs !== "number" ||
+      !Number.isFinite(request.timeoutMs) ||
+      request.timeoutMs < 1
+    ) {
+      throw new Error("超时时间必须是大于 0 的毫秒数。");
+    }
+    timeoutMs = request.timeoutMs;
+  }
   const environment =
     request.environment &&
     typeof request.environment === "object" &&
@@ -722,6 +733,7 @@ function normalizeProgramRequest(request) {
     args,
     cwd,
     environment,
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   };
 }
 

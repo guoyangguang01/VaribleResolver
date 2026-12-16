@@ -171,6 +171,22 @@ class MemoryAdapter implements ProjectExecutionAdapter {
   }
 }
 
+test("passes timeout and cancellation signal to the program adapter", async () => {
+  const adapter = new MemoryAdapter([[INPUT_PATH, "pressure = 10\n"]]);
+  const controller = new AbortController();
+  await executeProjectWithOverrides({
+    snapshot: {
+      ...buildSnapshot(),
+      timeoutMs: 2500,
+    },
+    projectDirectory: "/run",
+    signal: controller.signal,
+    adapter,
+  });
+  assert.equal(adapter.requests[0].timeoutMs, 2500);
+  assert.equal(adapter.requests[0].signal, controller.signal);
+});
+
 test("expands parameter paths before locator writes and before validation", async () => {
   const inputPath = "C:\\generated\\run\\files\\input.txt";
   const inputFile = createLaunchFile(

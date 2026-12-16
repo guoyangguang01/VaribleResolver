@@ -63,6 +63,7 @@ export function createDesktopExecutionAdapter(
         args: request.args,
         cwd: request.cwd,
         environment: request.environment,
+        timeoutMs: request.timeoutMs,
       }) as Promise<ProjectProgramResult>;
     },
   };

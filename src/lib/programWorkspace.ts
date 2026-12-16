@@ -22,6 +22,7 @@ export function projectRevision(snapshot: ProjectSnapshot): string {
     arguments: snapshot.arguments,
     workingDirectory: snapshot.workingDirectory,
     launchMode: snapshot.launchMode,
+    timeoutMs: snapshot.timeoutMs,
     outputs: snapshot.outputs,
     files: snapshot.files.map((file) => ({
       path: file.path,

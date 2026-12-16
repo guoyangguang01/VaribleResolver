@@ -19,7 +19,7 @@ interface DesktopAwcArchivePayload {
 }
 
 interface DesktopRunResult {
-  status: "completed" | "failed";
+  status: "completed" | "failed" | "timedOut" | "cancelled";
   exitCode: number | null;
   signal: string | null;
   error: string | null;
@@ -68,6 +68,7 @@ interface ProgramStudioApi {
     args: string[];
     cwd?: string;
     environment?: Record<string, string>;
+    timeoutMs?: number;
   }) => Promise<DesktopRunResult>;
   setDirty: (dirty: boolean) => void;
   setTheme: (preference: "system" | "light" | "dark") => void;

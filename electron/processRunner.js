@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   expandEnvironmentVariables,
   resolveProgramPath,
+  terminateProcessTree,
 } from "./platform.js";
 
 export { expandEnvironmentVariables, resolveProgramPath };
@@ -78,6 +79,25 @@ function captureChunk(chunks, state, chunk) {
 }
 
 export async function runProgram(request) {
+  if (request.signal?.aborted) {
+    return {
+      status: "cancelled",
+      exitCode: null,
+      signal: null,
+      error: "程序运行已取消。",
+      stdout: "",
+      stderr: "",
+      stdoutTruncated: false,
+      stderrTruncated: false,
+      durationMs: 0,
+    };
+  }
+  if (
+    request.timeoutMs !== undefined &&
+    (!Number.isFinite(request.timeoutMs) || request.timeoutMs < 1)
+  ) {
+    throw new Error("超时时间必须是大于 0 的毫秒数。");
+  }
   await checkRunTargets(request);
   const args = Array.isArray(request.args)
     ? request.args.map((argument) => String(argument))
@@ -107,18 +127,41 @@ export async function runProgram(request) {
     const stdoutState = { bytes: 0, truncated: false };
     const stderrState = { bytes: 0, truncated: false };
     let settled = false;
+    let terminationReason = null;
+    let timeoutTimer = null;
+    let forceTimer = null;
+    let abortHandler = null;
     const child = spawn(program, expandedArgs, {
       cwd,
       shell: request.mode === "shell",
       windowsHide: true,
       env: environment,
+      detached: process.platform !== "win32",
     });
+
+    const cleanup = () => {
+      if (timeoutTimer) clearTimeout(timeoutTimer);
+      if (forceTimer) clearTimeout(forceTimer);
+      if (abortHandler) {
+        request.signal?.removeEventListener("abort", abortHandler);
+      }
+    };
 
     const finish = (result) => {
       if (settled) return;
       settled = true;
+      cleanup();
+      const status = terminationReason ?? result.status;
+      const error =
+        terminationReason === "timedOut"
+          ? `程序运行超过 ${request.timeoutMs} 毫秒，已终止。`
+          : terminationReason === "cancelled"
+            ? "程序运行已取消。"
+            : result.error;
       resolve({
         ...result,
+        status,
+        error,
         stdout: Buffer.concat(stdoutChunks).toString("utf8"),
         stderr: Buffer.concat(stderrChunks).toString("utf8"),
         stdoutTruncated: stdoutState.truncated,
@@ -126,6 +169,41 @@ export async function runProgram(request) {
         durationMs: Date.now() - startedAt,
       });
     };
+
+    const terminate = (reason) => {
+      if (
+        settled ||
+        terminationReason ||
+        child.exitCode !== null ||
+        child.signalCode !== null
+      ) {
+        return;
+      }
+      terminationReason = reason;
+      terminateProcessTree(child, process.platform);
+      forceTimer = setTimeout(() => {
+        finish({
+          status: reason,
+          exitCode: null,
+          signal: null,
+          error: null,
+        });
+      }, 3000);
+      forceTimer.unref?.();
+    };
+
+    if (request.timeoutMs !== undefined) {
+      timeoutTimer = setTimeout(
+        () => terminate("timedOut"),
+        request.timeoutMs,
+      );
+      timeoutTimer.unref?.();
+    }
+    if (request.signal) {
+      abortHandler = () => terminate("cancelled");
+      request.signal.addEventListener("abort", abortHandler, { once: true });
+      if (request.signal.aborted) abortHandler();
+    }
 
     child.stdout.on("data", (chunk) => {
       captureChunk(stdoutChunks, stdoutState, chunk);

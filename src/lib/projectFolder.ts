@@ -69,6 +69,7 @@ export interface ProjectLaunchConfig {
   arguments: string;
   workingDirectory: string;
   environment?: Record<string, string>;
+  timeoutMs?: number;
 }
 
 export type StoredLaunchBinding =
@@ -101,6 +102,7 @@ export interface ProjectSnapshot {
   workingDirectory: string;
   launchMode?: ProjectLaunchMode;
   environment?: Record<string, string>;
+  timeoutMs?: number;
   files: LaunchFile[];
   bindings: LaunchBinding[];
   outputs?: ProjectOutputSpec[];
@@ -279,6 +281,21 @@ function fileStemFromPath(value: string): string {
 function packagedWorkingDirectory(snapshot: ProjectSnapshot): string {
   const configured = snapshot.workingDirectory.trim();
   return configured || "files";
+}
+
+function parseTimeoutMs(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    value < 1 ||
+    !Number.isInteger(value)
+  ) {
+    throw new ProjectFormatError(
+      "launch.timeoutMs 必须是大于等于 1 的整数。",
+    );
+  }
+  return value;
 }
 
 function validLocator(value: unknown): value is LaunchLocator {
@@ -693,6 +710,9 @@ export function serializeProjectFolder(
       ...(snapshot.environment
         ? { environment: snapshot.environment }
         : {}),
+      ...(snapshot.timeoutMs !== undefined
+        ? { timeoutMs: parseTimeoutMs(snapshot.timeoutMs) }
+        : {}),
     },
     parameters: { bindings },
     outputs: { outputs },
@@ -1062,6 +1082,7 @@ export function parseProjectFolder(
     "launch.arguments",
   );
   const runtimeArguments = expandRuntimePath(storedArguments);
+  const timeoutMs = parseTimeoutMs(payload.launch.timeoutMs);
   const launch: ProjectLaunchConfig = {
     mode: launchMode,
     program: expandRuntimePath(
@@ -1086,6 +1107,7 @@ export function parseProjectFolder(
         : expanded;
     })(),
     ...(environment ? { environment } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   };
   const manifest: ProjectManifest = {
     schema: PROJECT_SCHEMA,

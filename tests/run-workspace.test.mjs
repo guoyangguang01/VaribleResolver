@@ -77,6 +77,59 @@ test("marks stdout and stderr when output exceeds the capture limit", async () =
   assert.equal(result.stderrTruncated, true);
 });
 
+test("terminates a program that exceeds its timeout", async () => {
+  const result = await runProgram({
+    mode: "direct",
+    program: process.execPath,
+    args: ["-e", "setInterval(() => {}, 1000);"],
+    timeoutMs: 100,
+  });
+  assert.equal(result.status, "timedOut");
+  assert.match(result.error, /超过 100 毫秒/);
+});
+
+test("cancels a running program through AbortSignal", async () => {
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 100);
+  const result = await runProgram({
+    mode: "direct",
+    program: process.execPath,
+    args: ["-e", "setInterval(() => {}, 1000);"],
+    signal: controller.signal,
+  });
+  assert.equal(result.status, "cancelled");
+  assert.match(result.error, /已取消/);
+});
+
+test("terminates child processes when the process tree times out", async () => {
+  const script = [
+    'const { spawn } = require("node:child_process");',
+    'const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });',
+    "process.stdout.write(String(child.pid));",
+    "setInterval(() => {}, 1000);",
+  ].join("");
+  const result = await runProgram({
+    mode: "direct",
+    program: process.execPath,
+    args: ["-e", script],
+    timeoutMs: 200,
+  });
+  assert.equal(result.status, "timedOut");
+  const childPid = Number(result.stdout);
+  assert.ok(Number.isInteger(childPid) && childPid > 0);
+  let alive = true;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    try {
+      process.kill(childPid, 0);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    } catch {
+      alive = false;
+      break;
+    }
+  }
+  assert.equal(alive, false);
+});
+
 async function writeJson(filePath, value) {
   await fs.writeFile(filePath, JSON.stringify(value, null, 2), "utf8");
 }

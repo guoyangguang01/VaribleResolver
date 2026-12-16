@@ -32,3 +32,10 @@ export function normalizeNativeDirectory(
   directory: string,
   platform?: NodeJS.Platform,
 ): string;
+import type { ChildProcess } from "node:child_process";
+
+
+export function terminateProcessTree(
+  child: ChildProcess,
+  platform?: NodeJS.Platform,
+): void;

@@ -516,6 +516,36 @@ test("preserves an explicitly configured working directory", () => {
   assert.equal(parsed.launch.workingDirectory, "D:\\Shared\\runtime");
 });
 
+test("round trips an optional launch timeout", () => {
+  const config = createLaunchFile(
+    "C:\\Cases\\timeout\\CFX1.ccl",
+    "Total Time = 0.04 [s]",
+  );
+  const project = serializeProjectFolder({
+    name: "超时工程",
+    program: "C:\\Tools\\runner.exe",
+    arguments: "",
+    workingDirectory: "files",
+    timeoutMs: 90000,
+    files: [config],
+    bindings: [],
+  });
+
+  assert.equal(project.launch.timeoutMs, 90000);
+  const parsed = parseProjectFolder(project, {
+    folderPath: "D:\\Generated\\timeout",
+  });
+  assert.equal(parsed.launch.timeoutMs, 90000);
+  assert.throws(
+    () =>
+      parseProjectFolder({
+        ...project,
+        launch: { ...project.launch, timeoutMs: 0 },
+      }),
+    /launch\.timeoutMs/,
+  );
+});
+
 test("uses only the fixed project path across a project round trip", () => {
   const config = createLaunchFile(
     "C:\\Cases\\fa1\\working\\CFX1.ccl",

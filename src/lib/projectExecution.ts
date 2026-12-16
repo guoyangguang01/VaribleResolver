@@ -25,6 +25,7 @@ export interface ProjectExecutionSnapshot {
   workingDirectory: string;
   launchMode?: "direct" | "shell";
   environment?: Record<string, string>;
+  timeoutMs?: number;
   files: LaunchFile[];
   bindings: LaunchBinding[];
 }
@@ -35,6 +36,8 @@ export interface ProjectProgramRequest {
   args: string[];
   cwd?: string;
   environment?: Record<string, string>;
+  timeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 export type ProjectRunTargetRequest = Pick<
@@ -43,7 +46,7 @@ export type ProjectRunTargetRequest = Pick<
 >;
 
 export interface ProjectProgramResult {
-  status: "completed" | "failed";
+  status: "completed" | "failed" | "timedOut" | "cancelled";
   exitCode: number | null;
   signal: string | null;
   error: string | null;
@@ -85,6 +88,7 @@ export interface ProjectExecutionRequest {
   onBeforeRun?: (
     context: ProjectExecutionBeforeRunContext,
   ) => Promise<void> | void;
+  signal?: AbortSignal;
   adapter: ProjectExecutionAdapter;
 }
 
@@ -595,6 +599,7 @@ export async function executeProjectWithOverrides(
       prepared.bindings,
       args,
       effectiveInputs,
+      request.signal,
     );
   } catch (error) {
     throw error instanceof ProjectExecutionError
@@ -609,6 +614,7 @@ async function runPreparedProject(
   bindings: LaunchBinding[],
   args: string[],
   effectiveInputs: EffectiveInputValue[],
+  signal?: AbortSignal,
 ): Promise<ProjectExecutionResult> {
   const startedAt = Date.now();
   let runtime: ProjectProgramResult;
@@ -619,6 +625,8 @@ async function runPreparedProject(
       args,
       cwd: snapshot.workingDirectory.trim() || undefined,
       environment: snapshot.environment,
+      timeoutMs: snapshot.timeoutMs,
+      signal,
     });
   } catch (error) {
     runtime = {

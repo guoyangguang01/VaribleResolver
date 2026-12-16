@@ -1810,6 +1810,7 @@ export function useProgramWorkspace() {
           workingDirectory: runtimeProject.launch.workingDirectory,
           launchMode: runtimeProject.launch.mode,
           environment: runtimeProject.launch.environment,
+          timeoutMs: runtimeProject.launch.timeoutMs,
           files: runtimeProject.files,
           bindings: runtimeProject.bindings,
         },
