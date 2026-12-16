@@ -78,6 +78,7 @@ import {
   locatorEditorState,
   locatorLabel,
   projectRevision,
+  projectRevisionEquals,
   remapParameterReference,
   remapReferenceFile,
   selectionScore,
@@ -259,7 +260,10 @@ export function useProgramWorkspace() {
       workingDirectory,
     ],
   );
-  const isDirty = currentRevision !== savedRevision;
+  const isDirty = !projectRevisionEquals(
+    currentRevision,
+    savedRevision,
+  );
 
   useEffect(() => {
     desktopApi?.setDirty?.(isDirty);

@@ -15,25 +15,57 @@ export {
   locatorEditorState,
 } from "./locatorPresentation.ts";
 
-export function projectRevision(snapshot: ProjectSnapshot): string {
-  return JSON.stringify({
-    name: snapshot.name,
-    program: snapshot.program,
-    arguments: snapshot.arguments,
-    workingDirectory: snapshot.workingDirectory,
-    launchMode: snapshot.launchMode,
-    timeoutMs: snapshot.timeoutMs,
-    outputs: snapshot.outputs,
+export interface ProjectRevision {
+  state: string;
+  files: Array<{
+    path: string | undefined;
+    roles: string;
+    content: string;
+  }>;
+}
+
+export function projectRevision(snapshot: ProjectSnapshot): ProjectRevision {
+  return {
+    state: JSON.stringify({
+      name: snapshot.name,
+      program: snapshot.program,
+      arguments: snapshot.arguments,
+      workingDirectory: snapshot.workingDirectory,
+      launchMode: snapshot.launchMode,
+      timeoutMs: snapshot.timeoutMs,
+      outputs: snapshot.outputs,
+      modules: snapshot.modules,
+      bindings: snapshot.bindings.map(
+        ({ value: _runtimeValue, ...binding }) => binding,
+      ),
+    }),
     files: snapshot.files.map((file) => ({
       path: file.path,
-      roles: file.roles,
+      roles: JSON.stringify(file.roles ?? null),
       content: file.content,
     })),
-    modules: snapshot.modules,
-    bindings: snapshot.bindings.map(
-      ({ value: _runtimeValue, ...binding }) => binding,
-    ),
-  });
+  };
+}
+
+export function projectRevisionEquals(
+  left: ProjectRevision,
+  right: ProjectRevision,
+): boolean {
+  if (left.state !== right.state || left.files.length !== right.files.length) {
+    return false;
+  }
+  for (let index = 0; index < left.files.length; index += 1) {
+    const leftFile = left.files[index];
+    const rightFile = right.files[index];
+    if (
+      leftFile.path !== rightFile.path ||
+      leftFile.roles !== rightFile.roles ||
+      leftFile.content !== rightFile.content
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function bindingName(
