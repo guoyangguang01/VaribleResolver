@@ -24,7 +24,6 @@ MyProject.pspkg
   "schemaVersion": 1,
   "name": "MyProject",
   "projectSchemaVersion": 5,
-  "minimumClientVersion": "0.2.0",
   "createdAt": "2026-11-27T00:00:00.000Z",
   "fileCount": 13
 }
@@ -46,12 +45,14 @@ MyProject.pspkg
 
 导入分两步：
 
-1. 选择 `.pspkg` 文件并校验 `package.json` 和必要工程文件。
+1. 选择 `.pspkg` 文件并校验 `package.json`、当前工程版本和必要工程文件。
 2. 选择解包位置，创建 `<工程名>/` 目录并完整解包。
 
 解包成功后，客户端将该目录作为普通工程打开。导入不会直接从 ZIP 读取参数或运行程序。
 
 如果同名工程目录已经存在，导入会停止，不会覆盖原目录。
+
+当前开发阶段只支持最新工程包格式和最新工程 `schemaVersion: 5`。旧工程包、旧工程版本或其他工程版本会在解包前被拒绝，不提供迁移或兼容模式。
 
 ## 资源说明
 

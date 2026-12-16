@@ -6,6 +6,8 @@ import { assertInsideRoot } from "./projectPaths.js";
 
 export const PROJECT_PACKAGE_SCHEMA = "program-studio-project-package";
 export const PROJECT_PACKAGE_VERSION = 1;
+export const PROJECT_SCHEMA = "program-studio-folder-project";
+export const PROJECT_VERSION = 5;
 
 const MAX_PACKAGE_BYTES = 256 * 1024 * 1024;
 const MAX_PACKAGE_ENTRIES = 5000;
@@ -162,10 +164,23 @@ function projectMetadata(manifest, fileCount) {
         ? manifest.name.trim()
         : "未命名工程",
     projectSchemaVersion: manifest?.schemaVersion,
-    minimumClientVersion: "0.2.0",
     createdAt: new Date().toISOString(),
     fileCount,
   };
+}
+
+function assertCurrentProjectManifest(manifest) {
+  if (
+    !manifest ||
+    typeof manifest !== "object" ||
+    manifest.schema !== PROJECT_SCHEMA ||
+    manifest.schemaVersion !== PROJECT_VERSION
+  ) {
+    throw new Error(
+      `当前工程格式不受支持，仅支持 Program Studio 工程版本 ${PROJECT_VERSION}。`,
+    );
+  }
+  return manifest;
 }
 
 async function collectProjectEntries(projectDirectory, packagePath) {
@@ -224,6 +239,7 @@ async function collectProjectEntries(projectDirectory, packagePath) {
   const manifest = JSON.parse(
     await fs.readFile(path.join(root, "project.json"), "utf8"),
   );
+  assertCurrentProjectManifest(manifest);
   await visit(root);
   return { entries, manifest, fileCount };
 }
@@ -342,12 +358,31 @@ export async function readProjectPackage(packagePath) {
   ) {
     throw new Error("工程包格式或版本不受支持。");
   }
+  if (metadata?.projectSchemaVersion !== PROJECT_VERSION) {
+    throw new Error(
+      `当前工程格式不受支持，仅支持 Program Studio 工程版本 ${PROJECT_VERSION}。`,
+    );
+  }
   const missing = PROJECT_FILE_NAMES.filter(
     (name) => !names.has(name),
   );
   if (missing.length > 0) {
     throw new Error(`工程包缺少必要文件：${missing.join("、")}`);
   }
+  const projectEntry = entries.find(
+    (entry) =>
+      entry.path.toLowerCase() === "project.json" && !entry.directory,
+  );
+  if (!projectEntry) {
+    throw new Error("工程包缺少 project.json。");
+  }
+  let manifest;
+  try {
+    manifest = JSON.parse(projectEntry.content.toString("utf8"));
+  } catch {
+    throw new Error("工程包 project.json 不是有效 JSON。");
+  }
+  assertCurrentProjectManifest(manifest);
   return { entries, metadata };
 }
 

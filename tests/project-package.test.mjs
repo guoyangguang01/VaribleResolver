@@ -66,6 +66,8 @@ test("packages and extracts a complete project directory", async () => {
   const packageData = await readProjectPackage(packagePath);
   assert.equal(packageData.metadata.name, "封装测试");
   assert.equal(packageData.metadata.fileCount, 6);
+  assert.equal(packageData.metadata.projectSchemaVersion, 5);
+  assert.equal("minimumClientVersion" in packageData.metadata, false);
   assert.ok(
     packageData.entries.some(
       (entry) => entry.path === "files/sub/data.ccl",
@@ -116,4 +118,87 @@ test("packages and extracts a complete project directory", async () => {
   );
   assert.equal(importedPackage.schema, "program-studio-project-package");
   assert.equal(importedPackage.name, metadata.name);
+});
+
+test("rejects packaging an old project schema", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "pspkg-old-schema-"));
+  const projectDirectory = path.join(root, "old-project");
+  try {
+    await writeFile(
+      path.join(projectDirectory, "project.json"),
+      JSON.stringify({
+        schema: "program-studio-folder-project",
+        schemaVersion: 4,
+        name: "旧工程",
+      }),
+    );
+    await assert.rejects(
+      createProjectPackageBuffer(projectDirectory),
+      /当前工程格式不受支持/,
+    );
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("rejects packages whose project or metadata version is not current", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "pspkg-old-import-"));
+  const projectDirectory = path.join(root, "source-project");
+  try {
+    await writeFile(
+      path.join(projectDirectory, "project.json"),
+      JSON.stringify({
+        schema: "program-studio-folder-project",
+        schemaVersion: 5,
+        name: "版本测试",
+      }),
+    );
+    await writeFile(
+      path.join(projectDirectory, "launch.json"),
+      JSON.stringify({ mode: "direct" }),
+    );
+    await writeFile(
+      path.join(projectDirectory, "parameters.json"),
+      JSON.stringify({ bindings: [] }),
+    );
+    await writeFile(
+      path.join(projectDirectory, "outputs.json"),
+      JSON.stringify({ outputs: [] }),
+    );
+
+    const { buffer } = await createProjectPackageBuffer(projectDirectory);
+    const projectVersionMarker = Buffer.from('"schemaVersion":5');
+    const oldProjectBuffer = Buffer.from(buffer);
+    const projectOffset = oldProjectBuffer.indexOf(projectVersionMarker);
+    assert.notEqual(projectOffset, -1);
+    oldProjectBuffer[projectOffset + projectVersionMarker.length - 1] =
+      "4".charCodeAt(0);
+    const oldProjectPackage = path.join(root, "old-project.pspkg");
+    await fs.writeFile(oldProjectPackage, oldProjectBuffer);
+    await assert.rejects(
+      readProjectPackage(oldProjectPackage),
+      /当前工程格式不受支持/,
+    );
+
+    const metadataMarker = Buffer.from('"projectSchemaVersion":');
+    const oldMetadataBuffer = Buffer.from(buffer);
+    const metadataOffset = oldMetadataBuffer.indexOf(metadataMarker);
+    assert.notEqual(metadataOffset, -1);
+    let metadataValueOffset = metadataOffset + metadataMarker.length;
+    while (
+      oldMetadataBuffer[metadataValueOffset] === 0x20 ||
+      oldMetadataBuffer[metadataValueOffset] === 0x09
+    ) {
+      metadataValueOffset += 1;
+    }
+    oldMetadataBuffer[metadataValueOffset] = "4".charCodeAt(0);
+    const oldMetadataPackage = path.join(root, "old-metadata.pspkg");
+    await fs.writeFile(oldMetadataPackage, oldMetadataBuffer);
+    await assert.rejects(
+      readProjectPackage(oldMetadataPackage),
+      /当前工程格式不受支持/,
+    );
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });

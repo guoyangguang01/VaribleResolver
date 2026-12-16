@@ -593,11 +593,29 @@ test("rejects the previous folder project version", () => {
   const project = sampleProject();
   project.manifest = {
     ...project.manifest,
-    schemaVersion: 1,
+    schemaVersion: 4,
   } as unknown as typeof project.manifest;
 
   assert.throws(
     () => parseProjectFolder(project),
     /不支持的工程版本/,
+  );
+});
+
+test("rejects legacy relativePath manifest entries", () => {
+  const project = sampleProject();
+  project.manifest = {
+    ...project.manifest,
+    files: [
+      {
+        relativePath: "files/CFX1.ccl",
+        roles: ["input"],
+      },
+    ],
+  } as unknown as typeof project.manifest;
+
+  assert.throws(
+    () => parseProjectFolder(project),
+    /manifest\.files\.path/,
   );
 });

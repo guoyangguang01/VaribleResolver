@@ -727,10 +727,7 @@ export function parseProjectFolder(
   if (rawManifest.schema !== PROJECT_SCHEMA) {
     throw new ProjectFormatError("不是 Program Studio 工程目录。");
   }
-  if (
-    rawManifest.schemaVersion !== PROJECT_VERSION &&
-    rawManifest.schemaVersion !== 4
-  ) {
+  if (rawManifest.schemaVersion !== PROJECT_VERSION) {
     throw new ProjectFormatError(
       `不支持的工程版本：${String(rawManifest.schemaVersion)}`,
     );
@@ -776,7 +773,7 @@ export function parseProjectFolder(
         throw new ProjectFormatError("工程文件清单条目无效。");
       }
       const path = requiredString(
-        entry.path ?? entry.relativePath,
+        entry.path,
         "manifest.files.path",
       );
       return {
@@ -812,7 +809,7 @@ export function parseProjectFolder(
         throw new ProjectFormatError("工程封装文件条目无效。");
       }
       return [
-        requiredString(file.path ?? file.relativePath, "files.path"),
+        requiredString(file.path, "files.path"),
         requiredString(file.content, "files.content"),
       ];
     }),
@@ -824,7 +821,7 @@ export function parseProjectFolder(
       throw new ProjectFormatError("工程文件清单条目无效。");
     }
     const projectPath = requiredString(
-      entry.path ?? entry.relativePath,
+      entry.path,
       "manifest.files.path",
     );
     const content = fileContentByPath.get(projectPath);

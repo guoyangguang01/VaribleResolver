@@ -502,8 +502,7 @@ ipcMain.handle("client:save-project", async (_event, payload, options) => {
     }
     if (
       existingManifest?.schema !== "program-studio-folder-project" ||
-      (existingManifest?.schemaVersion !== PROJECT_SCHEMA_VERSION &&
-        existingManifest?.schemaVersion !== 4)
+      existingManifest?.schemaVersion !== PROJECT_SCHEMA_VERSION
     ) {
       throw new Error(`工程版本不受支持：${projectDirectory}`);
     }
@@ -537,18 +536,11 @@ ipcMain.handle("client:save-project", async (_event, payload, options) => {
 
   await fs.mkdir(path.join(projectDirectory, "files"), { recursive: true });
   const nextTrackedPaths = new Set(
-    payload.manifest.files.map((entry) =>
-      typeof entry?.path === "string"
-        ? entry.path
-        : entry?.relativePath,
-    ),
+    payload.manifest.files.map((entry) => entry?.path),
   );
   if (previousManifest && Array.isArray(previousManifest.files)) {
     for (const entry of previousManifest.files) {
-      const previousPath =
-        typeof entry?.path === "string"
-          ? entry.path
-          : entry?.relativePath;
+      const previousPath = entry?.path;
       if (
         typeof previousPath !== "string" ||
         nextTrackedPaths.has(previousPath)
@@ -612,21 +604,26 @@ async function readProjectDirectory(projectDirectory) {
   const launchPath = path.join(projectDirectory, "launch.json");
   const parametersPath = path.join(projectDirectory, "parameters.json");
   const outputsPath = path.join(projectDirectory, "outputs.json");
-  const [manifestSource, launchSource, parametersSource, outputsSource] =
-    await Promise.all([
-      fs.readFile(manifestPath, "utf8"),
-      fs.readFile(launchPath, "utf8"),
-      fs.readFile(parametersPath, "utf8"),
-      fs.readFile(outputsPath, "utf8"),
-    ]);
-  const manifest = JSON.parse(manifestSource);
+  const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8"));
+  if (
+    manifest?.schema !== "program-studio-folder-project" ||
+    manifest?.schemaVersion !== PROJECT_SCHEMA_VERSION
+  ) {
+    throw new Error(
+      `当前工程格式不受支持，仅支持 Program Studio 工程版本 ${PROJECT_SCHEMA_VERSION}。`,
+    );
+  }
   if (!Array.isArray(manifest.files)) {
     throw new Error("project.json 缺少 files 文件清单。");
   }
+  const [launchSource, parametersSource, outputsSource] = await Promise.all([
+    fs.readFile(launchPath, "utf8"),
+    fs.readFile(parametersPath, "utf8"),
+    fs.readFile(outputsPath, "utf8"),
+  ]);
   const files = await Promise.all(
     manifest.files.map(async (entry) => {
-      const storedPath =
-        manifest.schemaVersion === 4 ? entry?.relativePath : entry?.path;
+      const storedPath = entry?.path;
       if (!entry || typeof storedPath !== "string") {
         throw new Error("工程文件清单条目无效。");
       }

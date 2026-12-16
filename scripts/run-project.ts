@@ -1,6 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  PROJECT_SCHEMA,
+  PROJECT_VERSION,
   parseProjectFolder,
 } from "../src/lib/projectFolder.ts";
 import {
@@ -202,16 +204,19 @@ async function loadProject(
   if (
     typeof manifest !== "object" ||
     manifest === null ||
+    manifest.schema !== PROJECT_SCHEMA ||
+    manifest.schemaVersion !== PROJECT_VERSION ||
     !("files" in manifest) ||
     !Array.isArray(manifest.files)
   ) {
-    throw new Error("project.json 缺少 files 文件清单。");
+    throw new Error(
+      `当前工程格式不受支持，仅支持 Program Studio 工程版本 ${PROJECT_VERSION}。`,
+    );
   }
 
   const files = [];
   for (const entry of manifest.files) {
-    const storedPath =
-      manifest.schemaVersion === 4 ? entry?.relativePath : entry?.path;
+    const storedPath = entry?.path;
     if (
       typeof entry !== "object" ||
       entry === null ||
