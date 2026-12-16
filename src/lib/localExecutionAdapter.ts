@@ -8,6 +8,7 @@ import {
   runProgram,
 } from "../../electron/processRunner.js";
 import { prepareProjectRunWorkspace } from "../../electron/runWorkspace.js";
+import { listFilesRelative } from "../../electron/fileListing.js";
 import type {
   ProjectExecutionAdapter,
   ProjectProgramRequest,
@@ -87,6 +88,19 @@ export function createLocalExecutionAdapter(
     },
     async checkRunTargets(request) {
       await checkProcessRunTargets(request);
+    },
+    async listFiles(request) {
+      const root = path.resolve(request.root);
+      if (writableRoot) {
+        assertInsideRoot(
+          root,
+          writableRoot,
+          `路径不在生成工程内：${request.root}`,
+        );
+      }
+      return listFilesRelative(root, {
+        recursive: request.recursive === true,
+      });
     },
     async runProgram(request) {
       return runProgram(request);

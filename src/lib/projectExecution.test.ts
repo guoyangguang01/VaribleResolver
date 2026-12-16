@@ -136,7 +136,11 @@ class MemoryAdapter implements ProjectExecutionAdapter {
 
   async readFile(filePath: string) {
     this.readPaths.push(filePath);
-    const content = this.files.get(filePath);
+    const normalizedTarget = filePath.replace(/\\/g, "/");
+    const entry = [...this.files.entries()].find(
+      ([candidate]) => candidate.replace(/\\/g, "/") === normalizedTarget,
+    );
+    const content = entry?.[1];
     return content === undefined
       ? null
       : { path: filePath, content };
@@ -164,6 +168,19 @@ class MemoryAdapter implements ProjectExecutionAdapter {
     }
   }
 
+  async listFiles(request: { root: string; recursive?: boolean }) {
+    const root = request.root.replace(/\\/g, "/").replace(/\/+$/, "");
+    return [...this.files.keys()]
+      .map((filePath) => filePath.replace(/\\/g, "/"))
+      .filter((filePath) => filePath.startsWith(`${root}/`))
+      .map((filePath) => filePath.slice(root.length + 1))
+      .filter(
+        (relativePath) =>
+          request.recursive === true || !relativePath.includes("/"),
+      )
+      .sort();
+  }
+
   async runProgram(request: ProjectProgramRequest) {
     this.requests.push(request);
     await this.onRun?.(request);
@@ -185,6 +202,108 @@ test("passes timeout and cancellation signal to the program adapter", async () =
   });
   assert.equal(adapter.requests[0].timeoutMs, 2500);
   assert.equal(adapter.requests[0].signal, controller.signal);
+});
+
+test("marks missing required and optional outputs differently", async () => {
+  const adapter = new MemoryAdapter([[INPUT_PATH, "pressure = 10\n"]]);
+  adapter.onRun = null;
+  const base = buildSnapshot();
+  const outputBinding = base.bindings.find(
+    (binding) => binding.direction === "output",
+  );
+  assert.ok(outputBinding);
+  outputBinding.outputName = "结果";
+  const required = await executeProjectWithOverrides({
+    snapshot: {
+      ...base,
+      outputs: [
+        {
+          name: "结果",
+          runtimePath: "output.txt",
+          required: true,
+          seed: "never",
+          discovery: { type: "path" },
+        },
+      ],
+    },
+    projectDirectory: "C:\\case",
+    adapter,
+  });
+  assert.equal(required.outputContracts[0].status, "missingRequired");
+  assert.equal(required.outputStatus, "failed");
+
+  const optional = await executeProjectWithOverrides({
+    snapshot: {
+      ...base,
+      outputs: [
+        {
+          name: "结果",
+          runtimePath: "output.txt",
+          required: false,
+          seed: "never",
+          discovery: { type: "path" },
+        },
+      ],
+    },
+    projectDirectory: "C:\\case",
+    adapter,
+  });
+  assert.equal(optional.outputContracts[0].status, "missingOptional");
+  assert.equal(optional.outputStatus, "ok");
+});
+
+test("extracts a single glob result and rejects ambiguous parameter sources", async () => {
+  const base = buildSnapshot();
+  const output = base.bindings.find(
+    (binding) => binding.direction === "output",
+  );
+  assert.ok(output);
+  output.outputName = "结果";
+  const adapter = new MemoryAdapter([
+    [INPUT_PATH, "pressure = 10\n"],
+    ["C:\\case\\results\\a.csv", "result = 33\n"],
+  ]);
+  adapter.onRun = null;
+  const single = await executeProjectWithOverrides({
+    snapshot: {
+      ...base,
+      outputs: [
+        {
+          name: "结果",
+          runtimePath: "results/**/*.csv",
+          required: true,
+          seed: "never",
+          discovery: { type: "glob", maxMatches: 1 },
+        },
+      ],
+    },
+    projectDirectory: "C:\\case",
+    adapter,
+  });
+  assert.equal(single.outputContracts[0].status, "found");
+  assert.equal(single.outputs[0].value, "33");
+  assert.equal(single.outputStatus, "ok");
+
+  adapter.files.set("C:\\case\\results\\b.csv", "result = 44\n");
+  const ambiguous = await executeProjectWithOverrides({
+    snapshot: {
+      ...base,
+      outputs: [
+        {
+          name: "结果",
+          runtimePath: "results/**/*.csv",
+          required: true,
+          seed: "never",
+          discovery: { type: "glob" },
+        },
+      ],
+    },
+    projectDirectory: "C:\\case",
+    adapter,
+  });
+  assert.equal(ambiguous.outputContracts[0].status, "found");
+  assert.match(ambiguous.outputs[0].error ?? "", /匹配多个文件/);
+  assert.equal(ambiguous.outputStatus, "failed");
 });
 
 test("expands parameter paths before locator writes and before validation", async () => {

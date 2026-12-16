@@ -6,6 +6,7 @@ test("desktop execution forwards timeout and cancels by request id", async () =>
   let receivedRequest: Record<string, unknown> | null = null;
   let resolveRun: ((result: Record<string, unknown>) => void) | null = null;
   let cancelledId: string | null = null;
+  let listedRequest: Record<string, unknown> | null = null;
   const api = {
     runProgram: (request: Record<string, unknown>) => {
       receivedRequest = request;
@@ -28,6 +29,10 @@ test("desktop execution forwards timeout and cancels by request id", async () =>
       });
       return true;
     },
+    listFiles: async (request: Record<string, unknown>) => {
+      listedRequest = request;
+      return ["files/a.csv", "files/nested/b.csv"];
+    },
   } as unknown as ProgramStudioApi;
   const adapter = createDesktopExecutionAdapter(api, {
     writableRoot: "/run",
@@ -49,4 +54,16 @@ test("desktop execution forwards timeout and cancels by request id", async () =>
 
   assert.equal(cancelledId, receivedRequest.requestId);
   assert.equal(result.status, "cancelled");
+
+  assert.deepEqual(
+    await adapter.listFiles?.({ root: "/run", recursive: true }),
+    ["files/a.csv", "files/nested/b.csv"],
+  );
+  assert.deepEqual(listedRequest, { root: "/run", recursive: true });
+  await assert.rejects(
+    () =>
+      adapter.listFiles?.({ root: "/outside", recursive: true }) ??
+      Promise.resolve([]),
+    /路径不在生成工程内/,
+  );
 });

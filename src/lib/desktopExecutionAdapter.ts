@@ -56,6 +56,19 @@ export function createDesktopExecutionAdapter(
         environment: request.environment,
       });
     },
+    async listFiles(request) {
+      if (writableRoot) {
+        assertInsideRoot(
+          request.root,
+          writableRoot,
+          `路径不在生成工程内：${request.root}`,
+        );
+      }
+      return api.listFiles({
+        root: request.root,
+        recursive: request.recursive,
+      });
+    },
     async runProgram(request: ProjectProgramRequest) {
       if (request.signal?.aborted) {
         return {

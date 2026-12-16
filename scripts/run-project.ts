@@ -278,6 +278,7 @@ async function loadProject(
       timeoutMs: parsed.launch.timeoutMs,
       files: parsed.files,
       bindings: parsed.bindings,
+      outputs: parsed.outputs,
     },
   };
 }
@@ -314,19 +315,21 @@ async function main() {
     adapter,
   });
   const exitCode =
-    execution.runtime.status === "completed"
-      ? 0
-      : execution.runtime.status === "timedOut"
-        ? 3
-        : execution.runtime.status === "cancelled"
-          ? 4
-          : EXIT_PROGRAM_FAILED;
+    execution.runtime.status === "timedOut"
+      ? 3
+      : execution.runtime.status === "cancelled"
+        ? 4
+        : execution.runtime.status === "failed"
+          ? EXIT_PROGRAM_FAILED
+          : execution.outputStatus === "failed"
+            ? 5
+            : 0;
 
   console.log(
     JSON.stringify(
       {
         schema: "program-studio-project-run",
-        schemaVersion: 3,
+        schemaVersion: 4,
         project: {
           name: project.name,
           path: definition.path,

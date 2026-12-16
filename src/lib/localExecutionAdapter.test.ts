@@ -20,6 +20,12 @@ test("local executor refuses file access outside the generated project", async (
     await fs.writeFile(outsideFile, "outside", "utf8");
     const insideFile = path.join(root, "input.txt");
     await fs.writeFile(insideFile, "first\r\nsecond\r", "utf8");
+    await fs.mkdir(path.join(root, "nested"), { recursive: true });
+    await fs.writeFile(
+      path.join(root, "nested", "result.csv"),
+      "value\n",
+      "utf8",
+    );
 
     assert.deepEqual(await adapter.readFile(insideFile), {
       path: insideFile,
@@ -35,6 +41,14 @@ test("local executor refuses file access outside the generated project", async (
         adapter.writeFiles([
           { path: outsideFile, content: "changed" },
         ]),
+      /路径不在生成工程内/,
+    );
+    assert.deepEqual(
+      await adapter.listFiles?.({ root, recursive: true }),
+      ["input.txt", "nested/result.csv"],
+    );
+    await assert.rejects(
+      () => adapter.listFiles?.({ root: outside, recursive: true }) ?? Promise.resolve([]),
       /路径不在生成工程内/,
     );
     assert.equal(await fs.readFile(outsideFile, "utf8"), "outside");

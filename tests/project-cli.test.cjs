@@ -222,6 +222,8 @@ test("project CLI runs in an isolated workspace and extracts a new output", asyn
     );
     assert.equal(code, 0);
     const report = JSON.parse(stdout);
+    assert.equal(report.schemaVersion, 4);
+    assert.equal(report.execution.outputStatus, "ok");
     assert.equal(report.execution.inputs[0].effectiveValue, "20");
     assert.equal(report.execution.outputs[0].value, "25");
     assert.equal(report.project.runPath, path.join(project, "run"));
@@ -415,6 +417,45 @@ test("project CLI returns non-zero when the target program fails", async () => {
     assert.equal(timedOut.code, 3);
     const timedOutReport = JSON.parse(timedOut.stdout);
     assert.equal(timedOutReport.execution.runtime.status, "timedOut");
+
+    await fs.writeFile(
+      path.join(project, "files", "runner.cjs"),
+      "process.exit(0);\n",
+      "utf8",
+    );
+    await writeJson(path.join(project, "launch.json"), {
+      mode: "direct",
+      program: process.execPath,
+      arguments: "runner.cjs",
+      workingDirectory: "files",
+    });
+    await writeJson(path.join(project, "outputs.json"), {
+      outputs: [
+        {
+          name: "report",
+          runtimePath: "files/report.txt",
+          required: true,
+          seed: "never",
+          discovery: { type: "path" },
+        },
+      ],
+    });
+    const missingOutput = await runCommand(
+      process.execPath,
+      [
+        path.join(process.cwd(), "scripts", "run-project.ts"),
+        "--project",
+        project,
+      ],
+      process.cwd(),
+    );
+    assert.equal(missingOutput.code, 5);
+    const missingOutputReport = JSON.parse(missingOutput.stdout);
+    assert.equal(missingOutputReport.execution.outputStatus, "failed");
+    assert.equal(
+      missingOutputReport.execution.outputContracts[0].status,
+      "missingRequired",
+    );
 
     await writeJson(path.join(project, "launch.json"), {
       mode: "direct",

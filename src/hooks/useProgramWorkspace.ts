@@ -1841,6 +1841,7 @@ export function useProgramWorkspace() {
           timeoutMs: runtimeProject.launch.timeoutMs,
           files: runtimeProject.files,
           bindings: runtimeProject.bindings,
+          outputs: runtimeProject.outputs,
         },
         overrides,
         projectDirectory: runWorkspace.path,

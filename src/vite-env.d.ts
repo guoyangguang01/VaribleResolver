@@ -74,6 +74,10 @@ interface ProgramStudioApi {
     requestId?: string;
   }) => Promise<DesktopRunResult>;
   cancelProgram: (requestId: string) => Promise<boolean>;
+  listFiles: (request: {
+    root: string;
+    recursive?: boolean;
+  }) => Promise<string[]>;
   setDirty: (dirty: boolean) => void;
   setTheme: (preference: "system" | "light" | "dark") => void;
 }

@@ -23,6 +23,7 @@ import {
   prepareProjectRunWorkspace,
 } from "./runWorkspace.js";
 import { saveProjectTransaction } from "./projectSave.js";
+import { listFilesRelative } from "./fileListing.js";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 const softwareDirectory = resolveSoftwareDirectory({
@@ -693,6 +694,15 @@ ipcMain.handle("client:cancel-program", async (_event, requestId) => {
   if (!controller) return false;
   controller.abort();
   return true;
+});
+
+ipcMain.handle("client:list-files", async (_event, request) => {
+  if (!request || typeof request.root !== "string" || !request.root.trim()) {
+    throw new Error("文件枚举目录不能为空。");
+  }
+  return listFilesRelative(path.resolve(request.root), {
+    recursive: request.recursive === true,
+  });
 });
 
 const cliArguments = projectCliArguments();

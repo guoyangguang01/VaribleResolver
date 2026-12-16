@@ -17,6 +17,11 @@ import {
   type OutputExtraction,
 } from "./launcher.ts";
 import { expandRuntimePathMacros } from "./runtimePathMacros.ts";
+import {
+  discoverOutputContract,
+  type ProjectOutputContractResult,
+  type ProjectOutputSpec,
+} from "./outputDiscovery.ts";
 import { restoreSourceLineEndings } from "./variables.ts";
 
 export interface ProjectExecutionSnapshot {
@@ -28,6 +33,7 @@ export interface ProjectExecutionSnapshot {
   timeoutMs?: number;
   files: LaunchFile[];
   bindings: LaunchBinding[];
+  outputs?: ProjectOutputSpec[];
 }
 
 export interface ProjectProgramRequest {
@@ -77,6 +83,9 @@ export interface ProjectExecutionAdapter {
   ): Promise<unknown>;
   prepareRunWorkspace?(): Promise<unknown>;
   checkRunTargets?(request: ProjectRunTargetRequest): Promise<void>;
+  listFiles?(
+    request: { root: string; recursive?: boolean },
+  ): Promise<string[]>;
   runProgram(request: ProjectProgramRequest): Promise<ProjectProgramResult>;
 }
 
@@ -106,6 +115,8 @@ export interface ProjectExecutionResult {
   runtime: ProjectProgramResult;
   inputs: EffectiveInputValue[];
   outputs: OutputExtraction[];
+  outputContracts: ProjectOutputContractResult[];
+  outputStatus: "ok" | "failed";
 }
 
 export interface ProjectExecutionBeforeRunContext {
@@ -412,13 +423,19 @@ function prepareInputWrites(
 async function captureOutputs(
   bindings: LaunchBinding[],
   adapter: ProjectExecutionAdapter,
+  bindingErrors: Map<string, string>,
 ): Promise<OutputExtraction[]> {
   const outputBindings = bindings.filter(
     (binding) => binding.direction === "output",
   );
   const files: LaunchFile[] = [];
   const readErrors = new Map<string, string>();
-  for (const filePath of uniqueBindingPaths(outputBindings)) {
+  const readableBindings = outputBindings.filter(
+    (binding) =>
+      !bindingErrors.has(parameterKey(binding)) &&
+      isFileBinding(binding),
+  );
+  for (const filePath of uniqueBindingPaths(readableBindings)) {
     try {
       const file = await adapter.readFile(filePath);
       if (file) {
@@ -434,6 +451,10 @@ async function captureOutputs(
     }
   }
   return extractOutputBindings(files, outputBindings).map((output) => {
+    const contractError = bindingErrors.get(output.parameterKey);
+    if (contractError) {
+      return { ...output, value: null, range: null, error: contractError };
+    }
     const readError = output.filePath
       ? readErrors.get(output.filePath)
       : undefined;
@@ -441,6 +462,101 @@ async function captureOutputs(
       ? { ...output, value: null, range: null, error: readError }
       : output;
   });
+}
+
+function joinRuntimeFile(root: string, relativePath: string): string {
+  return `${root.replace(/[\\/]+$/, "")}/${relativePath.replace(/^\/+/, "")}`;
+}
+
+async function evaluateOutputContracts(
+  snapshot: ProjectExecutionSnapshot,
+  adapter: ProjectExecutionAdapter,
+  projectDirectory?: string,
+): Promise<ProjectOutputContractResult[]> {
+  const specs = snapshot.outputs ?? [];
+  if (specs.length === 0 || !projectDirectory || !adapter.listFiles) {
+    return [];
+  }
+  let availableFiles: string[];
+  try {
+    availableFiles = await adapter.listFiles({
+      root: projectDirectory,
+      recursive: true,
+    });
+  } catch (error) {
+    return specs.map((spec) => ({
+      outputName: spec.name,
+      discovery: spec.discovery,
+      required: spec.required,
+      expected: spec.runtimePath,
+      status: "error",
+      matchedFiles: [],
+      message: `枚举输出文件失败：${errorMessage(error)}`,
+    }));
+  }
+
+  const results: ProjectOutputContractResult[] = [];
+  for (const spec of specs) {
+    let manifestContent: string | undefined;
+    if (spec.discovery.type === "manifest") {
+      try {
+        const file = await adapter.readFile(
+          joinRuntimeFile(projectDirectory, spec.runtimePath),
+        );
+        manifestContent = file?.content;
+      } catch (error) {
+        results.push({
+          outputName: spec.name,
+          discovery: spec.discovery,
+          required: spec.required,
+          expected: spec.runtimePath,
+          status: "error",
+          matchedFiles: [],
+          message: `读取输出 Manifest 失败：${errorMessage(error)}`,
+        });
+        continue;
+      }
+    }
+    results.push(discoverOutputContract(spec, availableFiles, manifestContent));
+  }
+  return results;
+}
+
+function remapOutputBindings(
+  bindings: LaunchBinding[],
+  contracts: ProjectOutputContractResult[],
+  projectDirectory?: string,
+): {
+  bindings: LaunchBinding[];
+  errors: Map<string, string>;
+} {
+  const contractByName = new Map(
+    contracts.map((contract) => [contract.outputName, contract]),
+  );
+  const errors = new Map<string, string>();
+  const remapped = bindings.map((binding) => {
+    if (binding.direction !== "output" || !isFileBinding(binding)) {
+      return binding;
+    }
+    const contract = binding.outputName
+      ? contractByName.get(binding.outputName)
+      : undefined;
+    if (!contract || !projectDirectory) return binding;
+    if (contract.matchedFiles.length === 1) {
+      return {
+        ...binding,
+        filePath: joinRuntimeFile(projectDirectory, contract.matchedFiles[0]),
+      };
+    }
+    errors.set(
+      parameterKey(binding),
+      contract.status === "found"
+        ? `输出“${contract.outputName}”匹配多个文件，无法确定参数来源。`
+        : contract.message ?? `输出“${contract.outputName}”不可用。`,
+    );
+    return binding;
+  });
+  return { bindings: remapped, errors };
 }
 
 export async function executeProjectWithOverrides(
@@ -599,6 +715,7 @@ export async function executeProjectWithOverrides(
       prepared.bindings,
       args,
       effectiveInputs,
+      projectDirectory,
       request.signal,
     );
   } catch (error) {
@@ -614,6 +731,7 @@ async function runPreparedProject(
   bindings: LaunchBinding[],
   args: string[],
   effectiveInputs: EffectiveInputValue[],
+  projectDirectory?: string,
   signal?: AbortSignal,
 ): Promise<ProjectExecutionResult> {
   const startedAt = Date.now();
@@ -642,11 +760,50 @@ async function runPreparedProject(
     };
   }
 
-  const outputs = await captureOutputs(bindings, adapter);
+  const outputContracts = await evaluateOutputContracts(
+    snapshot,
+    adapter,
+    projectDirectory,
+  );
+  const remapped = remapOutputBindings(
+    bindings,
+    outputContracts,
+    projectDirectory,
+  );
+  const outputs = await captureOutputs(
+    remapped.bindings,
+    adapter,
+    remapped.errors,
+  );
+  const requiredOutputKeys = new Set(
+    remapped.bindings
+      .filter((binding) => {
+        if (binding.direction !== "output" || !isFileBinding(binding)) {
+          return false;
+        }
+        const contract = binding.outputName
+          ? outputContracts.find(
+              (candidate) => candidate.outputName === binding.outputName,
+            )
+          : undefined;
+        return contract?.required !== false;
+      })
+      .map(parameterKey),
+  );
+  const contractFailed = outputContracts.some((contract) =>
+    ["missingRequired", "ambiguous", "error"].includes(contract.status),
+  );
+  const extractionFailed = outputs.some(
+    (output) =>
+      Boolean(output.error) && requiredOutputKeys.has(output.parameterKey),
+  );
 
   return {
     runtime,
     inputs: effectiveInputs,
     outputs,
+    outputContracts,
+    outputStatus:
+      contractFailed || extractionFailed ? "failed" : "ok",
   };
 }
