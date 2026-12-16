@@ -16,6 +16,11 @@ interface DesktopAwcArchivePayload {
     content: string;
     size: number;
   }>;
+  ignoredEntries?: Array<{
+    archivePath: string;
+    reason: "binary" | "unsupported" | "unselected";
+    detail: string;
+  }>;
 }
 
 interface DesktopRunResult {

@@ -183,6 +183,7 @@ function readAwcEntries(archivePath) {
           return;
         }
         const entries = [];
+        const ignoredEntries = [];
         let totalBytes = 0;
         let settled = false;
         const fail = (error) => {
@@ -198,10 +199,26 @@ function readAwcEntries(archivePath) {
             archive.readEntry();
             return;
           }
-          if (
-            normalizedPath.split("/").includes("..") ||
-            !isAwcTextEntry(normalizedPath)
-          ) {
+          if (normalizedPath.split("/").includes("..")) {
+            ignoredEntries.push({
+              archivePath: normalizedPath,
+              reason: "unsupported",
+              detail: "路径包含父目录跳转，已跳过。",
+            });
+            archive.readEntry();
+            return;
+          }
+          if (!isAwcTextEntry(normalizedPath)) {
+            const baseName =
+              normalizedPath.slice(normalizedPath.lastIndexOf("/") + 1);
+            const binary = AWC_BINARY_EXTENSIONS.has(
+              path.extname(baseName).toLowerCase(),
+            );
+            ignoredEntries.push({
+              archivePath: normalizedPath,
+              reason: binary ? "binary" : "unsupported",
+              detail: binary ? "二进制或预览资源未导入工程。" : "文件类型未纳入转换。",
+            });
             archive.readEntry();
             return;
           }
@@ -238,6 +255,12 @@ function readAwcEntries(archivePath) {
                   content: buffer.toString("utf8"),
                   size: buffer.length,
                 });
+              } else {
+                ignoredEntries.push({
+                  archivePath: normalizedPath,
+                  reason: "binary",
+                  detail: "检测到二进制内容，已跳过。",
+                });
               }
               archive.readEntry();
             });
@@ -251,7 +274,7 @@ function readAwcEntries(archivePath) {
             reject(new Error("AWC 压缩包中没有可读取的文本文件。"));
             return;
           }
-          resolve(entries);
+          resolve({ entries, ignoredEntries });
         });
         archive.readEntry();
       },
@@ -367,9 +390,9 @@ ipcMain.handle("client:open-awc-project", async () => {
   if (result.canceled || !result.filePaths[0]) return null;
 
   const archivePath = path.resolve(result.filePaths[0]);
-  let entries;
+  let archive;
   try {
-    entries = await readAwcEntries(archivePath);
+    archive = await readAwcEntries(archivePath);
   } catch (error) {
     throw new Error(
       `无法读取 AWC 压缩包：${
@@ -380,7 +403,8 @@ ipcMain.handle("client:open-awc-project", async () => {
   return {
     sourcePath: archivePath,
     name: path.basename(archivePath),
-    entries,
+    entries: archive.entries,
+    ignoredEntries: archive.ignoredEntries,
   };
 });
 

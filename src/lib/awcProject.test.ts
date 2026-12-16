@@ -201,6 +201,24 @@ test("converts an AWC package into a portable Program Studio project", () => {
     "#UCW_PRJ_DIR#\\files\\plot.png",
   );
   assert.equal(converted.warnings.length, 0);
+  assert.equal(converted.report.summary.convertedFiles, 4);
+  assert.equal(
+    converted.report.summary.convertedParameters,
+    project.parameters.bindings.length,
+  );
+  assert.ok(
+    converted.report.ignoredEntries.some(
+      (entry) => entry.archivePath.endsWith("result/plot.png"),
+    ),
+  );
+  assert.ok(
+    converted.report.pathRewrites.some(
+      (rewrite) =>
+        rewrite.location === "launch.arguments" &&
+        rewrite.before.includes("GSP/main.ccl") &&
+        rewrite.after.includes("files/main.ccl"),
+    ),
+  );
 });
 
 test("parses converted AWC bindings against the transformed source", () => {

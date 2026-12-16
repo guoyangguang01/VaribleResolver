@@ -24,11 +24,55 @@ export interface AwcArchivePayload {
   sourcePath?: string;
   name: string;
   entries: AwcArchiveEntry[];
+  ignoredEntries?: AwcIgnoredEntry[];
+}
+
+export interface AwcIgnoredEntry {
+  archivePath: string;
+  reason: "binary" | "unsupported" | "unselected";
+  detail: string;
+}
+
+export interface AwcPathRewrite {
+  location: string;
+  before: string;
+  after: string;
+}
+
+export interface AwcConversionReport {
+  schema: "program-studio-awc-conversion-report";
+  schemaVersion: 1;
+  archiveName: string;
+  summary: {
+    convertedFiles: number;
+    convertedParameters: number;
+    rewrittenPaths: number;
+    ignoredEntries: number;
+    warnings: number;
+  };
+  convertedFiles: Array<{
+    archivePath: string;
+    projectPath: string;
+  }>;
+  convertedParameters: Array<{
+    parameterKey: string;
+    direction: "input" | "output";
+    parameterType: LaunchParameterType;
+    scope: "file" | "free";
+    filePath?: string;
+  }>;
+  ignoredEntries: AwcIgnoredEntry[];
+  pathRewrites: AwcPathRewrite[];
+  warnings: Array<{
+    code: string;
+    message: string;
+  }>;
 }
 
 export interface AwcConversionResult {
   project: ProjectFolderPayload;
   warnings: string[];
+  report: AwcConversionReport;
 }
 
 export class AwcProjectError extends Error {
@@ -389,8 +433,11 @@ function referenceTarget(value: string): string | null {
 function normalizeAwcPath(
   value: string,
   importedFileNames: Set<string>,
+  rewrites?: AwcPathRewrite[],
+  location = "path",
 ): string {
   let result = value.trim();
+  const before = result;
   result = result.replace(
     /#UCW_PRJ_DIR#([\\/])GSP(?=[\\/])/gi,
     "#UCW_PRJ_DIR#$1files",
@@ -417,11 +464,18 @@ function normalizeAwcPath(
       result = `#UCW_PRJ_DIR#${separator}files${separator}${fileName}`;
     }
   }
+  if (rewrites && result !== before) {
+    rewrites.push({ location, before, after: result });
+  }
   return result;
 }
 
-function normalizedProgramText(value: string): string {
-  return normalizeAwcPath(value, new Set());
+function normalizedProgramText(
+  value: string,
+  rewrites?: AwcPathRewrite[],
+  location = "launch",
+): string {
+  return normalizeAwcPath(value, new Set(), rewrites, location);
 }
 
 function applyTextEdits(
@@ -460,6 +514,7 @@ export function convertAwcArchive(
     throw new AwcProjectError("AWC 压缩包为空。");
   }
   const warnings: string[] = [];
+  const pathRewrites: AwcPathRewrite[] = [];
   const entries = archive.entries.map((entry) => ({
     ...entry,
     path: normalizeArchivePath(entry.path),
@@ -501,7 +556,11 @@ export function convertAwcArchive(
     programWrap.get("AditionArguments") ?? "",
   ];
   const workingDirectory =
-    normalizedProgramText(programWrap.get("WorkingDir") ?? "").trim() ||
+    normalizedProgramText(
+      programWrap.get("WorkingDir") ?? "",
+      pathRewrites,
+      "launch.workingDirectory",
+    ).trim() ||
     "#UCW_PRJ_DIR#";
 
   const selectedPaths: string[] = [];
@@ -576,7 +635,14 @@ export function convertAwcArchive(
     files.map((file) => file.name.toLowerCase()),
   );
   const argumentText = argumentParts
-    .map((value) => normalizeAwcPath(value, importedFileNames))
+    .map((value) =>
+      normalizeAwcPath(
+        value,
+        importedFileNames,
+        pathRewrites,
+        "launch.arguments",
+      ),
+    )
     .map((value) => value.trim())
     .filter(Boolean)
     .join(" ");
@@ -674,7 +740,12 @@ export function convertAwcArchive(
       );
       return "";
     }
-    return normalizeAwcPath(record.config.defaultValue, importedFileNames);
+    return normalizeAwcPath(
+      record.config.defaultValue,
+      importedFileNames,
+      pathRewrites,
+      `parameter.path:${record.fullName}`,
+    );
   };
 
   for (const record of recordByFullName.values()) {
@@ -726,6 +797,13 @@ export function convertAwcArchive(
       conversion.file.content,
       acceptedEdits,
     );
+    for (const edit of acceptedEdits) {
+      pathRewrites.push({
+        location: `files/${conversion.file.name}`,
+        before: conversion.file.content.slice(edit.start, edit.end),
+        after: edit.text,
+      });
+    }
     const nextStarts = lineStarts(nextContent);
     for (const record of conversion.records) {
       const shiftAt = (offset: number) =>
@@ -792,6 +870,8 @@ export function convertAwcArchive(
     const defaultValue = normalizeAwcPath(
       parameter.defaultValue,
       importedFileNames,
+      pathRewrites,
+      `free-parameter:${parameter.name}`,
     );
     const binding = {
       scope: "free" as const,
@@ -824,5 +904,50 @@ export function convertAwcArchive(
   };
   const project = serializeProjectFolder(snapshot);
   parseProjectFolder(project);
-  return { project, warnings };
+  const ignoredEntries: AwcIgnoredEntry[] = [
+    ...(archive.ignoredEntries ?? []),
+    ...entries
+      .filter(
+        (entry) =>
+          !selectedPathSet.has(entry.path.toLowerCase()) &&
+          !/\.(config|xml)$/i.test(entry.path),
+      )
+      .map((entry) => ({
+        archivePath: entry.path,
+        reason: "unselected" as const,
+        detail: "文本条目未纳入转换结果。",
+      })),
+  ];
+  const report: AwcConversionReport = {
+    schema: "program-studio-awc-conversion-report",
+    schemaVersion: 1,
+    archiveName: archive.name,
+    summary: {
+      convertedFiles: files.length,
+      convertedParameters: bindings.length,
+      rewrittenPaths: pathRewrites.length,
+      ignoredEntries: ignoredEntries.length,
+      warnings: warnings.length,
+    },
+    convertedFiles: [...filesByArchivePath.entries()].map(
+      ([archiveKey, file]) => ({
+        archivePath: entryByPath.get(archiveKey)?.path ?? archiveKey,
+        projectPath: file.path,
+      }),
+    ),
+    convertedParameters: bindings.map((binding) => ({
+      parameterKey: parameterKey(binding),
+      direction: binding.direction,
+      parameterType: binding.parameterType,
+      scope: "filePath" in binding ? "file" : "free",
+      ...("filePath" in binding ? { filePath: binding.filePath } : {}),
+    })),
+    ignoredEntries,
+    pathRewrites,
+    warnings: warnings.map((message) => ({
+      code: "AWC_CONVERSION_WARNING",
+      message,
+    })),
+  };
+  return { project, warnings, report };
 }

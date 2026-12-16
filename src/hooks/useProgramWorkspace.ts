@@ -1133,21 +1133,28 @@ export function useProgramWorkspace() {
       if (!archive) return;
       const converted = convertAwcArchive(archive);
       const parsed = parseProjectFolder(converted.project);
+      const report = converted.report;
       const warningText =
-        converted.warnings.length > 0
-          ? `；发现 ${converted.warnings.length} 个兼容性提示，请检查参数后再保存`
+        report.summary.warnings > 0 || report.summary.ignoredEntries > 0
+          ? `；忽略 ${report.summary.ignoredEntries} 项，发现 ${report.summary.warnings} 个转换提示，请检查参数后再保存`
           : "";
       applyLoadedProject(
         parsed,
         null,
         false,
-        `已导入 AWC“${archive.name}”：${parsed.files.length} 个文件，${parsed.bindings.length} 个参数${warningText}。`,
+        `已导入 AWC“${archive.name}”：转换 ${report.summary.convertedFiles} 个文件，${report.summary.convertedParameters} 个参数，改写 ${report.summary.rewrittenPaths} 条路径${warningText}。`,
       );
       setSavedRevision(EMPTY_PROJECT_REVISION);
-      if (converted.warnings.length > 0) {
+      if (report.summary.warnings > 0 || report.summary.ignoredEntries > 0) {
         setNotice({
           tone: "neutral",
-          text: `已导入 AWC 工程，${converted.warnings.length} 个兼容性提示。首个提示：${converted.warnings[0]}`,
+          text: `已导入 AWC 工程：忽略 ${report.summary.ignoredEntries} 项，转换提示 ${report.summary.warnings} 个。${
+            converted.warnings[0]
+              ? `首个提示：${converted.warnings[0]}`
+              : report.ignoredEntries[0]
+                ? `已忽略：${report.ignoredEntries[0].archivePath}（${report.ignoredEntries[0].detail}）`
+                : ""
+          }`,
         });
       }
     } catch (error) {
