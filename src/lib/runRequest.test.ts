@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  LEGACY_RUN_REQUEST_VERSION,
   parseRunRequest,
   RUN_REQUEST_SCHEMA,
   RUN_REQUEST_VERSION,
@@ -37,29 +36,25 @@ test("parses fully qualified input parameter overrides", () => {
   ]);
 });
 
-test("still parses legacy selector input overrides", () => {
-  const overrides = parseRunRequest({
-    schema: RUN_REQUEST_SCHEMA,
-    schemaVersion: LEGACY_RUN_REQUEST_VERSION,
-    overrides: [
-      {
-        selector: {
-          type: "parameter",
-          fileName: "case.ccl",
-          parameterName: "温度",
-        },
-        value: "20",
-      },
-    ],
-  });
-
-  assert.deepEqual(overrides, [
-    {
-      fileName: "case.ccl",
-      parameterName: "温度",
-      value: "20",
-    },
-  ]);
+test("rejects old run request versions", () => {
+  assert.throws(
+    () =>
+      parseRunRequest({
+        schema: RUN_REQUEST_SCHEMA,
+        schemaVersion: 2,
+        overrides: [
+          {
+            selector: {
+              type: "parameter",
+              fileName: "case.ccl",
+              parameterName: "温度",
+            },
+            value: "20",
+          },
+        ],
+      }),
+    /v3 JSON/,
+  );
 });
 
 test("rejects invalid fully qualified overrides", () => {
@@ -93,54 +88,5 @@ test("rejects invalid fully qualified overrides", () => {
         overrides: [],
       }),
     /overrides 必须是对象/,
-  );
-});
-
-test("rejects invalid legacy run request selectors and values", () => {
-  assert.throws(
-    () =>
-      parseRunRequest({
-        schema: RUN_REQUEST_SCHEMA,
-        schemaVersion: LEGACY_RUN_REQUEST_VERSION,
-        overrides: [
-          {
-            selector: { type: "path", value: "x" },
-            value: "1",
-          },
-        ],
-      }),
-    /选择器类型无效/,
-  );
-  assert.throws(
-    () =>
-      parseRunRequest({
-        schema: RUN_REQUEST_SCHEMA,
-        schemaVersion: LEGACY_RUN_REQUEST_VERSION,
-        overrides: [
-          {
-            selector: { type: "bindingId", id: "legacy-id" },
-            value: "1",
-          },
-        ],
-      }),
-    /选择器类型无效/,
-  );
-  assert.throws(
-    () =>
-      parseRunRequest({
-        schema: RUN_REQUEST_SCHEMA,
-        schemaVersion: LEGACY_RUN_REQUEST_VERSION,
-        overrides: [
-          {
-            selector: {
-              type: "parameter",
-              fileName: "case.ccl",
-              parameterName: "温度",
-            },
-            value: 1,
-          },
-        ],
-      }),
-    /覆盖项结构无效/,
   );
 });
