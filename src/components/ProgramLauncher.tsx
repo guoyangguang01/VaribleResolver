@@ -62,6 +62,8 @@ export default function ProgramLauncher() {
     runtimeInputs,
     outputs,
     outputContracts,
+    projectOutputs,
+    setProjectOutputs,
     awcImportReport,
     setAwcImportReport,
     runDialogOpen,
@@ -342,11 +344,13 @@ export default function ProgramLauncher() {
             onLocateBinding={locateBinding}
             onRemoveBinding={removeBinding}
             program={program}
+            projectOutputs={projectOutputs}
             selectedParameter={selectedParameter}
             setArgumentText={setArgumentText}
             setLaunchMode={setLaunchMode}
             setLocatorMode={setLocatorMode}
             setProgram={setProgram}
+            setProjectOutputs={setProjectOutputs}
             setTab={setInspectorTab}
             setTimeoutMs={setTimeoutMs}
             setWorkingDirectory={setWorkingDirectory}

@@ -16,13 +16,15 @@ import {
   type LocatorModeValues,
 } from "../../lib/launcher";
 import type { ProjectLaunchMode } from "../../lib/projectFolder";
+import type { ProjectOutputSpec } from "../../lib/outputDiscovery";
 import {
   locatorDetails,
   locatorLabel,
 } from "../../lib/programWorkspace";
 import { LocatorEditor } from "./locator-editor/LocatorEditor";
+import { OutputContractEditor } from "./OutputContractEditor";
 
-export type InspectorTab = "parameter" | "launch";
+export type InspectorTab = "parameter" | "launch" | "outputs";
 
 const PARAMETER_TYPE_LABELS: Record<LaunchParameterType, string> = {
   text: "文本",
@@ -40,6 +42,7 @@ interface InspectorPanelProps {
   locatorMode: LaunchLocatorMode;
   locatorModeValues: LocatorModeValues;
   program: string;
+  projectOutputs: ProjectOutputSpec[] | undefined;
   selectedParameter: LaunchBinding | null;
   tab: InspectorTab;
   timeoutMs: string;
@@ -54,6 +57,9 @@ interface InspectorPanelProps {
   setLaunchMode: Dispatch<SetStateAction<ProjectLaunchMode>>;
   setLocatorMode: Dispatch<SetStateAction<LaunchLocatorMode>>;
   setProgram: Dispatch<SetStateAction<string>>;
+  setProjectOutputs: Dispatch<
+    SetStateAction<ProjectOutputSpec[] | undefined>
+  >;
   setTab: Dispatch<SetStateAction<InspectorTab>>;
   setTimeoutMs: Dispatch<SetStateAction<string>>;
   setWorkingDirectory: Dispatch<SetStateAction<string>>;
@@ -357,7 +363,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
       ? props.editingBinding
         ? "修改定位"
         : "参数属性"
-      : "启动配置";
+      : props.tab === "launch"
+        ? "启动配置"
+        : "输出契约";
   return (
     <aside
       className={`runner-controls${props.isCollapsed ? " is-collapsed" : ""}`}
@@ -403,6 +411,17 @@ export function InspectorPanel(props: InspectorPanelProps) {
           type="button"
         >
           启动配置
+        </button>
+        <button
+          aria-selected={props.tab === "outputs"}
+          className={props.tab === "outputs" ? "is-active" : ""}
+          onClick={() => props.setTab("outputs")}
+          onKeyDown={moveTabFocus}
+          role="tab"
+          tabIndex={props.tab === "outputs" ? 0 : -1}
+          type="button"
+        >
+          输出契约
         </button>
       </div>
 
@@ -478,6 +497,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
             />
           </label>
         </div>
+      )}
+
+      {props.tab === "outputs" && (
+        <OutputContractEditor
+          onChange={(outputs) => props.setProjectOutputs(outputs)}
+          outputs={props.projectOutputs ?? []}
+        />
       )}
     </aside>
   );

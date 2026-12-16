@@ -1156,6 +1156,21 @@ test("creates a new empty project after confirming unsaved changes", async ({
   ).toHaveValue("");
 });
 
+test("edits an output discovery contract from the inspector", async ({ page }) => {
+  const runner = page.locator("#program-runner");
+  await loadExampleProject(page);
+  await runner.getByRole("tab", { name: "输出契约" }).click();
+
+  await expect(runner.getByLabel("输出 1 发现方式")).toHaveValue("path");
+  await runner.getByLabel("输出 1 发现方式").selectOption("glob");
+  await runner.getByLabel("输出 1 路径或模式").fill("results/**/*.csv");
+  await runner.getByLabel("输出 1 最少匹配").fill("1");
+  await runner.getByLabel("输出 1 最多匹配").fill("5");
+
+  await expect(runner.locator(".output-contract-card")).toHaveCount(1);
+  await expect(runner.getByLabel("有未保存的更改")).toBeVisible();
+});
+
 test("keeps the editor visible when the file panel is collapsed", async ({
   page,
 }) => {
