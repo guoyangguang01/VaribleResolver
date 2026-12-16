@@ -115,6 +115,8 @@ class MemoryAdapter implements ProjectExecutionAdapter {
     error: null,
     stdout: "",
     stderr: "",
+    stdoutTruncated: false,
+    stderrTruncated: false,
     durationMs: 12,
   };
   onRun:
@@ -613,6 +615,8 @@ test("returns extracted outputs even when the program fails", async () => {
     error: null,
     stdout: "partial",
     stderr: "failed",
+    stdoutTruncated: false,
+    stderrTruncated: false,
     durationMs: 30,
   };
   adapter.onRun = () => {

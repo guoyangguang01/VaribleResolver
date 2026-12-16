@@ -105,6 +105,10 @@ export function RunDock({
               <span>
                 退出码 {runtimeResult.exitCode ?? "—"} ·{" "}
                 {(runtimeResult.durationMs / 1000).toFixed(2)} s
+                {runtimeResult.stdoutTruncated ||
+                runtimeResult.stderrTruncated
+                  ? " · 日志已截断"
+                  : ""}
               </span>
             </div>
             <div className="runner-runtime-streams">

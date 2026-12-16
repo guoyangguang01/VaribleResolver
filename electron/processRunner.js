@@ -147,9 +147,17 @@ export async function checkRunTargets(request) {
 }
 
 function captureChunk(chunks, state, chunk) {
-  if (state.bytes >= MAX_OUTPUT_BYTES) return;
+  if (chunk.length === 0) return;
+  if (state.bytes >= MAX_OUTPUT_BYTES) {
+    state.truncated = true;
+    return;
+  }
   const remaining = MAX_OUTPUT_BYTES - state.bytes;
-  const captured = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
+  if (chunk.length > remaining) {
+    state.truncated = true;
+  }
+  const captured =
+    chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
   chunks.push(captured);
   state.bytes += captured.length;
 }
@@ -181,8 +189,8 @@ export async function runProgram(request) {
   return new Promise((resolve) => {
     const stdoutChunks = [];
     const stderrChunks = [];
-    const stdoutState = { bytes: 0 };
-    const stderrState = { bytes: 0 };
+    const stdoutState = { bytes: 0, truncated: false };
+    const stderrState = { bytes: 0, truncated: false };
     let settled = false;
     const child = spawn(program, expandedArgs, {
       cwd,
@@ -198,6 +206,8 @@ export async function runProgram(request) {
         ...result,
         stdout: Buffer.concat(stdoutChunks).toString("utf8"),
         stderr: Buffer.concat(stderrChunks).toString("utf8"),
+        stdoutTruncated: stdoutState.truncated,
+        stderrTruncated: stderrState.truncated,
         durationMs: Date.now() - startedAt,
       });
     };

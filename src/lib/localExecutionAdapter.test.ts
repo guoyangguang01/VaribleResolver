@@ -105,6 +105,8 @@ test("local executor checks targets and allows a configured external cwd", async
       cwd: external,
     });
     assert.equal(result.status, "completed");
+    assert.equal(result.stdoutTruncated, false);
+    assert.equal(result.stderrTruncated, false);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
     await fs.rm(software, { recursive: true, force: true });

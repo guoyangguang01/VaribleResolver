@@ -25,6 +25,8 @@ interface DesktopRunResult {
   error: string | null;
   stdout: string;
   stderr: string;
+  stdoutTruncated: boolean;
+  stderrTruncated: boolean;
   durationMs: number;
 }
 

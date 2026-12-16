@@ -49,6 +49,8 @@ export interface ProjectProgramResult {
   error: string | null;
   stdout: string;
   stderr: string;
+  stdoutTruncated: boolean;
+  stderrTruncated: boolean;
   durationMs: number;
 }
 
@@ -626,6 +628,8 @@ async function runPreparedProject(
       error: errorMessage(error),
       stdout: "",
       stderr: "",
+      stdoutTruncated: false,
+      stderrTruncated: false,
       durationMs: Date.now() - startedAt,
     };
   }

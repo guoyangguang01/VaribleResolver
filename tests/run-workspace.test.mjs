@@ -10,6 +10,7 @@ import {
 import {
   checkRunTargets,
   expandEnvironmentVariables,
+  runProgram,
 } from "../electron/processRunner.js";
 
 test("expands environment variables in runtime commands", () => {
@@ -54,6 +55,26 @@ test("checks only that the configured program and working directory exist", asyn
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
+});
+
+test("marks stdout and stderr when output exceeds the capture limit", async () => {
+  const result = await runProgram({
+    mode: "direct",
+    program: process.execPath,
+    args: [
+      "-e",
+      [
+        "const limit = 1024 * 1024;",
+        "process.stdout.write('x'.repeat(limit + 16));",
+        "process.stderr.write('y'.repeat(limit + 16));",
+      ].join(""),
+    ],
+  });
+  assert.equal(result.status, "completed");
+  assert.equal(Buffer.byteLength(result.stdout), 1024 * 1024);
+  assert.equal(Buffer.byteLength(result.stderr), 1024 * 1024);
+  assert.equal(result.stdoutTruncated, true);
+  assert.equal(result.stderrTruncated, true);
 });
 
 async function writeJson(filePath, value) {
