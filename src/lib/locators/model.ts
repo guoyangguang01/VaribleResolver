@@ -156,10 +156,23 @@ export interface SourceTextChange {
   insert: string;
 }
 
+export type PositionBias = "before" | "after";
+
+export interface LocatorCoordinate {
+  rowIndex: number;
+  columnIndex: number;
+}
+
 export interface LocatorRelocationContext {
   previousContent: string;
   changes: readonly SourceTextChange[];
+  restoring?: boolean;
   mapRow(rowIndex: number): number | null;
+  mapCoordinate(
+    rowIndex: number,
+    columnIndex: number,
+    bias?: PositionBias,
+  ): LocatorCoordinate | null;
 }
 
 export interface LocatorReplacementContext {

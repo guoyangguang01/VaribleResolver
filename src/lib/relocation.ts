@@ -8,7 +8,10 @@ import {
 } from "./launcher.ts";
 import type { SourceTextChange as LocatorSourceTextChange } from "./locators/model.ts";
 import { locatorStrategyForKind } from "./locators/registry.ts";
-import { createRelocationContext } from "./locators/shared.ts";
+import {
+  createRelocationContext,
+  mapPositionThroughChanges,
+} from "./locators/shared.ts";
 
 export type SourceTextChange = LocatorSourceTextChange;
 
@@ -34,25 +37,6 @@ export function updateFileBindingLocator(
     locatorInvalidAnchor: undefined,
     defaultValue: resolvedValue,
   };
-}
-
-function mapPositionThroughChanges(
-  position: number,
-  changes: SourceTextChange[],
-): number {
-  let shift = 0;
-  for (const change of changes) {
-    const newStart = change.from + shift;
-    const newEnd = newStart + change.insert.length;
-    if (position < change.from) return position + shift;
-    if (position > change.to) {
-      shift += change.insert.length - (change.to - change.from);
-      continue;
-    }
-    if (position === change.from) return newStart;
-    return newEnd;
-  }
-  return position + shift;
 }
 
 function changeTouchesRange(
@@ -104,9 +88,17 @@ export function relocateBindingsAfterEdit(
     previousContent,
     changes,
   );
-  const mapLocatorRows = (locator: LaunchLocator): LaunchLocator | null =>
+  const restorationContext = createRelocationContext(
+    previousContent,
+    changes,
+    { restoring: true },
+  );
+  const mapLocatorRows = (
+    locator: LaunchLocator,
+    context = relocationContext,
+  ): LaunchLocator | null =>
     locatorStrategyForKind(locator.kind).relocate(
-      relocationContext,
+      context,
       locator,
     );
   const relocated = bindings.map((binding) => {
@@ -125,8 +117,17 @@ export function relocateBindingsAfterEdit(
             change.to >= anchor &&
             change.insert.length > 0,
         );
-      const locator = mapLocatorRows(binding.locator);
-      if (!canRestore || !locator) {
+      if (!canRestore) {
+        return {
+          ...binding,
+          locatorInvalidAnchor: nextAnchor,
+        };
+      }
+      const locator = mapLocatorRows(
+        binding.locator,
+        restorationContext,
+      );
+      if (!locator) {
         return {
           ...binding,
           locatorInvalidAnchor: nextAnchor,

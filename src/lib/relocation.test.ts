@@ -192,6 +192,219 @@ test("updates the default value but not the runtime value when the target is edi
   assert.equal(result.bindings[0].locatorInvalid, undefined);
 });
 
+test("shifts same-row column locators when text changes before the target", () => {
+  const previousContent = "prefix target suffix\n";
+  const file = createLaunchFile(FILE_PATH, previousContent);
+  const start = previousContent.indexOf("target");
+  const binding = {
+    ...createBindingFromLocator(
+      file,
+      {
+        kind: "rowColumn",
+        startRowIndex: 1,
+        startColumnIndex: start,
+        endRowIndex: 1,
+        endColumnIndex: start + "target".length,
+      },
+      "input",
+      "目标",
+    ),
+    value: "runtime-value",
+  };
+
+  const inserted = relocate(
+    previousContent,
+    "prefix-XX target suffix\n",
+    [{ from: 6, to: 6, insert: "-XX" }],
+    [binding],
+  );
+  assert.deepEqual(inserted.bindings[0].locator, {
+    kind: "rowColumn",
+    startRowIndex: 1,
+    startColumnIndex: start + 3,
+    endRowIndex: 1,
+    endColumnIndex: start + "target".length + 3,
+  });
+  assert.equal(inserted.bindings[0].defaultValue, "target");
+
+  const deleted = relocate(
+    "prefix-XX target suffix\n",
+    "target suffix\n",
+    [{ from: 0, to: 10, insert: "" }],
+    [inserted.bindings[0]],
+  );
+  assert.deepEqual(deleted.bindings[0].locator, {
+    kind: "rowColumn",
+    startRowIndex: 1,
+    startColumnIndex: 0,
+    endRowIndex: 1,
+    endColumnIndex: "target".length,
+  });
+  assert.deepEqual(deleted.invalidatedParameterKeys, []);
+});
+
+test("tracks target boundaries when inserting at its start or end", () => {
+  const previousContent = "value=42\n";
+  const file = createLaunchFile(FILE_PATH, previousContent);
+  const start = previousContent.indexOf("42");
+  const binding = {
+    ...createBindingFromLocator(
+      file,
+      {
+        kind: "rowColumn",
+        startRowIndex: 1,
+        startColumnIndex: start,
+        endRowIndex: 1,
+        endColumnIndex: start + 2,
+      },
+      "input",
+      "值",
+    ),
+    value: "runtime",
+  };
+
+  const atStart = relocate(
+    previousContent,
+    "value=X42\n",
+    [{ from: start, to: start, insert: "X" }],
+    [binding],
+  );
+  assert.deepEqual(atStart.bindings[0].locator, {
+    kind: "rowColumn",
+    startRowIndex: 1,
+    startColumnIndex: start + 1,
+    endRowIndex: 1,
+    endColumnIndex: start + 3,
+  });
+  assert.equal(atStart.bindings[0].defaultValue, "42");
+
+  const atEnd = relocate(
+    previousContent,
+    "value=42X\n",
+    [{ from: start + 2, to: start + 2, insert: "X" }],
+    [binding],
+  );
+  assert.deepEqual(atEnd.bindings[0].locator, {
+    kind: "rowColumn",
+    startRowIndex: 1,
+    startColumnIndex: start,
+    endRowIndex: 1,
+    endColumnIndex: start + 2,
+  });
+  assert.equal(atEnd.bindings[0].defaultValue, "42");
+});
+
+test("updates columns for multiline coordinate, automatic, and start-column locators", () => {
+  const previousContent = "a\nfoo = 10\nbar = 20\n";
+  const nextContent = "head\na\nfoo = 10\nbar = 20\n";
+  const file = createLaunchFile(FILE_PATH, previousContent);
+  const rowColumnBinding = createBindingFromLocator(
+    file,
+    {
+      kind: "rowColumn",
+      startRowIndex: 2,
+      startColumnIndex: 6,
+      endRowIndex: 3,
+      endColumnIndex: 8,
+    },
+    "output",
+    "跨行",
+  );
+  const automaticBinding = createBindingFromLocator(
+    file,
+    {
+      kind: "autoPosition",
+      startRowIndex: 2,
+      startColumnIndex: 6,
+      endRowIndex: 2,
+      endColumnIndex: 8,
+    },
+    "input",
+    "自动",
+  );
+  const startColumnBinding = createBindingFromLocator(
+    file,
+    {
+      kind: "startColumn",
+      rowIndex: 2,
+      startColumnIndex: 6,
+    },
+    "input",
+    "起始列",
+  );
+
+  const result = relocate(
+    previousContent,
+    nextContent,
+    [{ from: 0, to: 0, insert: "head\n" }],
+    [rowColumnBinding, automaticBinding, startColumnBinding],
+  );
+  assert.deepEqual(result.bindings[0].locator, {
+    kind: "rowColumn",
+    startRowIndex: 3,
+    startColumnIndex: 6,
+    endRowIndex: 4,
+    endColumnIndex: 8,
+  });
+  assert.deepEqual(result.bindings[1].locator, {
+    kind: "autoPosition",
+    startRowIndex: 3,
+    startColumnIndex: 6,
+    endRowIndex: 3,
+    endColumnIndex: 8,
+  });
+  assert.deepEqual(result.bindings[2].locator, {
+    kind: "startColumn",
+    rowIndex: 3,
+    startColumnIndex: 6,
+  });
+});
+
+test("restores a row-column range after undoing its deletion", () => {
+  const previousContent = "before value=42 after\n";
+  const deletedContent = "before value= after\n";
+  const file = createLaunchFile(FILE_PATH, previousContent);
+  const start = previousContent.indexOf("42");
+  const binding = {
+    ...createBindingFromLocator(
+      file,
+      {
+        kind: "rowColumn",
+        startRowIndex: 1,
+        startColumnIndex: start,
+        endRowIndex: 1,
+        endColumnIndex: start + 2,
+      },
+      "input",
+      "值",
+    ),
+    value: "runtime",
+  };
+  const deleted = relocate(
+    previousContent,
+    deletedContent,
+    [{ from: start, to: start + 2, insert: "" }],
+    [binding],
+  );
+  assert.equal(deleted.bindings[0].locatorInvalid, true);
+
+  const restored = relocate(
+    deletedContent,
+    previousContent,
+    [{ from: start, to: start, insert: "42" }],
+    deleted.bindings,
+  );
+  assert.equal(restored.bindings[0].locatorInvalid, undefined);
+  assert.deepEqual(restored.bindings[0].locator, {
+    kind: "rowColumn",
+    startRowIndex: 1,
+    startColumnIndex: start,
+    endRowIndex: 1,
+    endColumnIndex: start + 2,
+  });
+  assert.equal(restored.bindings[0].defaultValue, "42");
+});
+
 test("updates the default value but not the runtime value when a new locator is applied", () => {
   const content = "VALUE: 42\nSTATUS: OK\n";
   const binding = {

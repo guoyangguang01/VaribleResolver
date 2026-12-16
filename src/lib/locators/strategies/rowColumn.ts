@@ -70,11 +70,26 @@ export const rowColumnLocatorStrategy: LocatorStrategy<"rowColumn"> = {
   },
   resolve: resolveRowColumnLocator,
   relocate(context, locator) {
-    const startRowIndex = context.mapRow(locator.startRowIndex);
-    const endRowIndex = context.mapRow(locator.endRowIndex);
-    return startRowIndex === null || endRowIndex === null
+    const restoring = context.restoring === true;
+    const start = context.mapCoordinate(
+      locator.startRowIndex,
+      locator.startColumnIndex,
+      restoring ? "before" : "after",
+    );
+    const end = context.mapCoordinate(
+      locator.endRowIndex,
+      locator.endColumnIndex,
+      restoring ? "after" : "before",
+    );
+    return start === null || end === null
       ? null
-      : { ...locator, startRowIndex, endRowIndex };
+      : {
+          ...locator,
+          startRowIndex: start.rowIndex,
+          startColumnIndex: start.columnIndex,
+          endRowIndex: end.rowIndex,
+          endColumnIndex: end.columnIndex,
+        };
   },
   formatReplacement(context) {
     return context.nextValue;

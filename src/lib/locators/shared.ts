@@ -1,7 +1,9 @@
 import { LauncherError } from "./errors.ts";
 import type {
   AutoTokenRange,
+  LocatorCoordinate,
   LocatorRelocationContext,
+  PositionBias,
   ResolvedLaunchBinding,
   SourceTextChange,
 } from "./model.ts";
@@ -141,6 +143,46 @@ function lineStarts(content: string): number[] {
   return starts;
 }
 
+export function mapPositionThroughChanges(
+  position: number,
+  changes: readonly SourceTextChange[],
+  bias: PositionBias = "before",
+): number {
+  let shift = 0;
+  for (const change of changes) {
+    const newStart = change.from + shift;
+    const newEnd = newStart + change.insert.length;
+    if (position < change.from) return position + shift;
+    if (position > change.to) {
+      shift += change.insert.length - (change.to - change.from);
+      continue;
+    }
+    if (change.from === change.to && position === change.from) {
+      return bias === "after" ? newEnd : newStart;
+    }
+    if (position === change.from) return newStart;
+    return newEnd;
+  }
+  return position + shift;
+}
+
+function rowColumnAtPosition(
+  content: string,
+  starts: number[],
+  position: number,
+): LocatorCoordinate {
+  const clamped = Math.max(0, Math.min(position, content.length));
+  let rowIndex = 1;
+  for (let index = 1; index < starts.length; index += 1) {
+    if (starts[index] > clamped) break;
+    rowIndex = index + 1;
+  }
+  return {
+    rowIndex,
+    columnIndex: clamped - starts[rowIndex - 1],
+  };
+}
+
 function rowDeltaBefore(
   previousContent: string,
   changes: readonly SourceTextChange[],
@@ -159,11 +201,15 @@ function rowDeltaBefore(
 export function createRelocationContext(
   previousContent: string,
   changes: readonly SourceTextChange[],
+  options: { restoring?: boolean } = {},
 ): LocatorRelocationContext {
   const starts = lineStarts(previousContent);
+  const nextContent = applySourceChanges(previousContent, changes);
+  const mappedStarts = lineStarts(nextContent);
   return {
     previousContent,
     changes,
+    restoring: options.restoring === true,
     mapRow(rowIndex: number): number | null {
       const anchor = starts[rowIndex - 1];
       if (anchor === undefined) return null;
@@ -174,5 +220,35 @@ export function createRelocationContext(
       );
       return mapped >= 1 ? mapped : null;
     },
+    mapCoordinate(rowIndex, columnIndex, bias = "before") {
+      const line = sourceLines(previousContent)[rowIndex - 1];
+      if (!line) return null;
+      const column = Math.max(
+        0,
+        Math.min(columnIndex, line.text.length),
+      );
+      const mapped = mapPositionThroughChanges(
+        line.start + column,
+        changes,
+        bias,
+      );
+      return rowColumnAtPosition(nextContent, mappedStarts, mapped);
+    },
   };
+}
+
+function applySourceChanges(
+  content: string,
+  changes: readonly SourceTextChange[],
+): string {
+  let result = content;
+  for (const change of [...changes].sort(
+    (left, right) => right.from - left.from,
+  )) {
+    result =
+      result.slice(0, change.from) +
+      change.insert +
+      result.slice(change.to);
+  }
+  return result;
 }

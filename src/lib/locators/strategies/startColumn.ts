@@ -39,8 +39,19 @@ export const startColumnLocatorStrategy: LocatorStrategy<"startColumn"> = {
   },
   resolve: resolveStartColumnLocator,
   relocate(context, locator) {
-    const rowIndex = context.mapRow(locator.rowIndex);
-    return rowIndex === null ? null : { ...locator, rowIndex };
+    const restoring = context.restoring === true;
+    const start = context.mapCoordinate(
+      locator.rowIndex,
+      locator.startColumnIndex,
+      restoring ? "before" : "after",
+    );
+    return start === null
+      ? null
+      : {
+          ...locator,
+          rowIndex: start.rowIndex,
+          startColumnIndex: start.columnIndex,
+        };
   },
   formatReplacement(context) {
     return context.nextValue;
