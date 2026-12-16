@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import yauzl from "yauzl";
 import { assertInsideRoot } from "./projectPaths.js";
 import { checkRunTargets, runProgram } from "./processRunner.js";
+import { resolveSoftwareDirectory } from "./platform.js";
 import {
   createProjectPackageBuffer,
   extractProjectPackage,
@@ -23,10 +24,11 @@ import {
 } from "./runWorkspace.js";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
-const portableDirectory = process.env.PORTABLE_EXECUTABLE_DIR?.trim();
-const softwareDirectory = portableDirectory
-  ? path.resolve(portableDirectory)
-  : path.dirname(path.resolve(process.execPath));
+const softwareDirectory = resolveSoftwareDirectory({
+  platform: process.platform,
+  execPath: process.execPath,
+  environment: process.env,
+});
 
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
 const MAX_AWC_BYTES = 64 * 1024 * 1024;

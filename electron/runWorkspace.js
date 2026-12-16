@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { assertInsideRoot } from "./projectPaths.js";
+import { normalizeNativeDirectory } from "./platform.js";
 
 function resolveInside(root, relativePath) {
   const target = path.resolve(root, relativePath);
@@ -38,9 +39,7 @@ function fileRolesByPath(manifest) {
 }
 
 function nativeDirectory(directory) {
-  return directory.includes("\\")
-    ? directory.replace(/\//g, "\\")
-    : directory.replace(/\\/g, "/");
+  return normalizeNativeDirectory(directory, process.platform);
 }
 
 export function expandRuntimePathMacros(

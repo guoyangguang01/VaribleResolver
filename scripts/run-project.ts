@@ -14,6 +14,7 @@ import { createLocalExecutionAdapter } from "../src/lib/localExecutionAdapter.ts
 import { parseRunRequest } from "../src/lib/runRequest.ts";
 import { assertInsideRoot } from "../electron/projectPaths.js";
 import { createProjectRunWorkspace } from "../electron/runWorkspace.js";
+import { resolveSoftwareDirectory } from "../electron/platform.js";
 
 interface CliOptions {
   projectDirectory: string;
@@ -281,10 +282,11 @@ async function loadProject(
 }
 
 async function main() {
-  const portableDirectory = process.env.PORTABLE_EXECUTABLE_DIR?.trim();
-  const softwareDirectory = portableDirectory
-    ? path.resolve(portableDirectory)
-    : path.dirname(path.resolve(process.execPath));
+  const softwareDirectory = resolveSoftwareDirectory({
+    platform: process.platform,
+    execPath: process.execPath,
+    environment: process.env,
+  });
   const options = parseArguments(process.argv.slice(2));
   const fileOverrides = options.requestFile
     ? await loadRequestFile(path.resolve(options.requestFile))

@@ -1,29 +1,14 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
+import {
+  expandEnvironmentVariables,
+  resolveProgramPath,
+} from "./platform.js";
+
+export { expandEnvironmentVariables, resolveProgramPath };
 
 const MAX_OUTPUT_BYTES = 1024 * 1024;
-
-export function expandEnvironmentVariables(value, environment) {
-  const missing = [];
-  const expanded = String(value).replace(/%([^%]+)%/g, (match, name) => {
-    const key = Object.keys(environment).find(
-      (candidate) => candidate.toLowerCase() === name.toLowerCase(),
-    );
-    const replacement = key ? environment[key] : undefined;
-    if (replacement === undefined) {
-      missing.push(name);
-      return match;
-    }
-    return replacement;
-  });
-  if (missing.length > 0) {
-    throw new Error(
-      `环境变量未设置：${[...new Set(missing)].join(", ")}`,
-    );
-  }
-  return expanded;
-}
 
 function isMissingPathError(error) {
   return (
@@ -32,76 +17,6 @@ function isMissingPathError(error) {
     "code" in error &&
     (error.code === "ENOENT" || error.code === "ENOTDIR")
   );
-}
-
-async function isFile(filePath) {
-  try {
-    return (await fs.stat(filePath)).isFile();
-  } catch (error) {
-    if (isMissingPathError(error)) return false;
-    throw error;
-  }
-}
-
-function commandVariants(command, platform, environment) {
-  if (platform !== "win32") return [command];
-  const extensions = String(
-    environment.PATHEXT || ".COM;.EXE;.BAT;.CMD",
-  )
-    .split(";")
-    .map((value) => value.trim())
-    .filter(Boolean);
-  const currentExtension = path.win32.extname(command).toLowerCase();
-  if (
-    currentExtension &&
-    extensions.some(
-      (extension) => extension.toLowerCase() === currentExtension,
-    )
-  ) {
-    return [command];
-  }
-  return [command, ...extensions.map((extension) => `${command}${extension}`)];
-}
-
-export async function resolveProgramPath(
-  program,
-  options = {},
-) {
-  const platform = options.platform ?? process.platform;
-  const environment = options.environment ?? process.env;
-  const cwd = options.cwd ? path.resolve(options.cwd) : process.cwd();
-  const hasSeparator =
-    platform === "win32"
-      ? /[\\/]/.test(program) || /^[A-Za-z]:/.test(program)
-      : program.includes("/");
-  if (hasSeparator) {
-    const base = path.isAbsolute(program)
-      ? program
-      : path.resolve(cwd, program);
-    for (const candidate of commandVariants(base, platform, environment)) {
-      if (await isFile(candidate)) return candidate;
-    }
-    return null;
-  }
-
-  const pathKey =
-    platform === "win32"
-      ? Object.keys(environment).find(
-          (key) => key.toLowerCase() === "path",
-        )
-      : "PATH";
-  const directories = String(pathKey ? environment[pathKey] ?? "" : "")
-    .split(platform === "win32" ? ";" : ":")
-    .map((value) => value.trim())
-    .filter(Boolean);
-  const variants = commandVariants(program, platform, environment);
-  for (const directory of directories) {
-    for (const variant of variants) {
-      const candidate = path.resolve(directory, variant);
-      if (await isFile(candidate)) return candidate;
-    }
-  }
-  return null;
 }
 
 export async function checkRunTargets(request) {
