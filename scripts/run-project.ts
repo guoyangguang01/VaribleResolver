@@ -25,6 +25,8 @@ interface LoadedProject {
   snapshot: ProjectExecutionSnapshot;
 }
 
+const EXIT_PROGRAM_FAILED = 2;
+
 function usage(): string {
   return [
     "用法：",
@@ -303,6 +305,8 @@ async function main() {
     softwareDirectory,
     adapter,
   });
+  const exitCode =
+    execution.runtime.status === "completed" ? 0 : EXIT_PROGRAM_FAILED;
 
   console.log(
     JSON.stringify(
@@ -321,6 +325,7 @@ async function main() {
       2,
     ),
   );
+  process.exitCode = exitCode;
 }
 
 main().catch((error: unknown) => {

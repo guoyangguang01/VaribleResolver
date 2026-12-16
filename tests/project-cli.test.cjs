@@ -27,15 +27,7 @@ function runCommand(command, args, cwd) {
     });
     child.once("error", reject);
     child.once("close", (code) => {
-      if (code === 0) {
-        resolve({ stdout, stderr });
-      } else {
-        reject(
-          new Error(
-            `CLI exited with ${code}\nstdout:\n${stdout}\nstderr:\n${stderr}`,
-          ),
-        );
-      }
+      resolve({ code, stdout, stderr });
     });
   });
 }
@@ -215,7 +207,7 @@ test("project CLI runs in an isolated workspace and extracts a new output", asyn
       ],
     });
 
-    const { stdout } = await runCommand(
+    const { code, stdout } = await runCommand(
       process.execPath,
       [
         path.join(process.cwd(), "scripts", "run-project.ts"),
@@ -228,6 +220,7 @@ test("project CLI runs in an isolated workspace and extracts a new output", asyn
       ],
       process.cwd(),
     );
+    assert.equal(code, 0);
     const report = JSON.parse(stdout);
     assert.equal(report.execution.inputs[0].effectiveValue, "20");
     assert.equal(report.execution.outputs[0].value, "25");
@@ -284,7 +277,7 @@ test("project CLI runs in an isolated workspace and extracts a new output", asyn
         "自由参数.材料": "titanium",
       },
     });
-    const { stdout: requestStdout } = await runCommand(
+    const { code: requestCode, stdout: requestStdout } = await runCommand(
       process.execPath,
       [
         path.join(process.cwd(), "scripts", "run-project.ts"),
@@ -295,6 +288,7 @@ test("project CLI runs in an isolated workspace and extracts a new output", asyn
       ],
       process.cwd(),
     );
+    assert.equal(requestCode, 0);
     const requestReport = JSON.parse(requestStdout);
     assert.equal(requestReport.execution.inputs[0].effectiveValue, "30");
     assert.equal(requestReport.execution.outputs[0].value, "35");
@@ -306,7 +300,7 @@ test("project CLI runs in an isolated workspace and extracts a new output", asyn
       "maximum = 35\r\nmaterial = titanium\r\n",
     );
 
-    const { stdout: executableStdout } = await runCommand(
+    const { code: executableCode, stdout: executableStdout } = await runCommand(
       process.env.PROGRAM_STUDIO_EXE || electronExecutable,
       [
         ...(process.env.PROGRAM_STUDIO_EXE ? [] : ["."]),
@@ -319,6 +313,7 @@ test("project CLI runs in an isolated workspace and extracts a new output", asyn
       ],
       process.cwd(),
     );
+    assert.equal(executableCode, 0);
     const executableReport = JSON.parse(executableStdout);
     assert.equal(executableReport.execution.inputs[0].effectiveValue, "40");
     assert.equal(executableReport.execution.outputs[0].value, "45");
@@ -329,6 +324,92 @@ test("project CLI runs in an isolated workspace and extracts a new output", asyn
       ),
       "maximum = 45\r\nmaterial = exe\r\n",
     );
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("project CLI returns non-zero when the target program fails", async () => {
+  const root = await fs.mkdtemp(
+    path.join(os.tmpdir(), "program-studio-cli-failure-"),
+  );
+  const project = path.join(root, "project");
+  try {
+    await fs.mkdir(path.join(project, "files"), { recursive: true });
+    await fs.writeFile(
+      path.join(project, "files", "runner.cjs"),
+      "process.exit(7);\n",
+      "utf8",
+    );
+    await writeJson(path.join(project, "project.json"), {
+      schema: "program-studio-folder-project",
+      schemaVersion: 5,
+      name: "CLI failure test",
+      createdAt: "2026-11-09T00:00:00.000Z",
+      updatedAt: "2026-11-09T00:00:00.000Z",
+      launchFile: "launch.json",
+      parameterFile: "parameters.json",
+      outputFile: "outputs.json",
+      modules: [
+        {
+          name: "runner.cjs",
+          files: ["files/runner.cjs"],
+          order: 1,
+        },
+      ],
+      files: [
+        {
+          path: "files/runner.cjs",
+          roles: ["program-entry"],
+        },
+      ],
+    });
+    await writeJson(path.join(project, "launch.json"), {
+      mode: "direct",
+      program: process.execPath,
+      arguments: "runner.cjs",
+      workingDirectory: "files",
+    });
+    await writeJson(path.join(project, "parameters.json"), {
+      bindings: [],
+    });
+    await writeJson(path.join(project, "outputs.json"), {
+      outputs: [],
+    });
+
+    const failed = await runCommand(
+      process.execPath,
+      [
+        path.join(process.cwd(), "scripts", "run-project.ts"),
+        "--project",
+        project,
+      ],
+      process.cwd(),
+    );
+    assert.equal(failed.code, 2);
+    const failedReport = JSON.parse(failed.stdout);
+    assert.equal(failedReport.execution.runtime.status, "failed");
+    assert.equal(failedReport.execution.runtime.exitCode, 7);
+
+    await writeJson(path.join(project, "launch.json"), {
+      mode: "direct",
+      program: path.join(root, "missing-program.exe"),
+      arguments: "",
+      workingDirectory: "files",
+    });
+    const missing = await runCommand(
+      process.execPath,
+      [
+        path.join(process.cwd(), "scripts", "run-project.ts"),
+        "--project",
+        project,
+      ],
+      process.cwd(),
+    );
+    assert.equal(missing.code, 2);
+    const missingReport = JSON.parse(missing.stdout);
+    assert.equal(missingReport.execution.runtime.status, "failed");
+    assert.equal(missingReport.execution.runtime.exitCode, null);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
