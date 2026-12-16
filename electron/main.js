@@ -22,6 +22,7 @@ import {
   createProjectRunWorkspace,
   prepareProjectRunWorkspace,
 } from "./runWorkspace.js";
+import { saveProjectTransaction } from "./projectSave.js";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 const softwareDirectory = resolveSoftwareDirectory({
@@ -488,118 +489,35 @@ ipcMain.handle("client:save-project", async (_event, payload, options) => {
   if (!safeFolderName) throw new Error("工程目录名称无效。");
 
   const mode = options?.mode === "save" ? "save" : "saveAs";
-  let projectDirectory;
-  let previousManifest = null;
+  const sourceDirectory =
+    typeof options?.sourcePath === "string" && options.sourcePath.trim()
+      ? path.resolve(options.sourcePath)
+      : undefined;
   if (mode === "save") {
     if (typeof options.path !== "string" || !options.path.trim()) {
       throw new Error("原位保存需要有效的工程目录路径。");
     }
-    projectDirectory = path.resolve(options.path);
-    let existingManifest;
-    try {
-      existingManifest = JSON.parse(
-        await fs.readFile(path.join(projectDirectory, "project.json"), "utf8"),
-      );
-    } catch {
-      throw new Error(`不是有效的 Program Studio 工程目录：${projectDirectory}`);
-    }
-    if (
-      existingManifest?.schema !== "program-studio-folder-project" ||
-      existingManifest?.schemaVersion !== PROJECT_SCHEMA_VERSION
-    ) {
-      throw new Error(`工程版本不受支持：${projectDirectory}`);
-    }
-    previousManifest = existingManifest;
-  } else {
-    const result = await dialog.showOpenDialog(mainWindow, {
-      title: "选择工程保存位置",
-      buttonLabel: "保存到此目录",
-      properties: ["openDirectory", "createDirectory"],
+    return saveProjectTransaction({
+      payload,
+      mode: "save",
+      projectDirectory: path.resolve(options.path),
+      sourceDirectory,
     });
-    if (result.canceled || !result.filePaths[0]) return null;
-
-    const parentDirectory = path.resolve(result.filePaths[0]);
-    projectDirectory = path.join(parentDirectory, safeFolderName);
-    try {
-      await fs.access(projectDirectory);
-      throw new Error(`工程目录已存在：${projectDirectory}`);
-    } catch (error) {
-      if (
-        error &&
-        typeof error === "object" &&
-        "code" in error &&
-        error.code === "ENOENT"
-      ) {
-        // Directory does not exist, which is the expected state.
-      } else {
-        throw error;
-      }
-    }
   }
 
-  await fs.mkdir(path.join(projectDirectory, "files"), { recursive: true });
-  const nextTrackedPaths = new Set(
-    payload.manifest.files.map((entry) => entry?.path),
-  );
-  if (previousManifest && Array.isArray(previousManifest.files)) {
-    for (const entry of previousManifest.files) {
-      const previousPath = entry?.path;
-      if (
-        typeof previousPath !== "string" ||
-        nextTrackedPaths.has(previousPath)
-      ) {
-        continue;
-      }
-      const stalePath = path.resolve(projectDirectory, previousPath);
-      assertInsideRoot(
-        stalePath,
-        projectDirectory,
-        `工程文件路径越界：${previousPath}`,
-      );
-      await fs.rm(stalePath, { force: true });
-    }
-  }
-  await fs.writeFile(
-    path.join(projectDirectory, "project.json"),
-    JSON.stringify(payload.manifest, null, 2),
-    "utf8",
-  );
-  await fs.writeFile(
-    path.join(projectDirectory, "launch.json"),
-    JSON.stringify(payload.launch, null, 2),
-    "utf8",
-  );
-  await fs.writeFile(
-    path.join(projectDirectory, "parameters.json"),
-    JSON.stringify(payload.parameters, null, 2),
-    "utf8",
-  );
-  await fs.writeFile(
-    path.join(projectDirectory, "outputs.json"),
-    JSON.stringify(payload.outputs, null, 2),
-    "utf8",
-  );
-  for (const file of payload.files) {
-    if (
-      !file ||
-      typeof file.path !== "string" ||
-      typeof file.content !== "string"
-    ) {
-      throw new Error("工程封装文件参数无效。");
-    }
-    const targetPath = path.resolve(projectDirectory, file.path);
-    assertInsideRoot(
-      targetPath,
-      projectDirectory,
-      `工程文件路径越界：${file.path}`,
-    );
-    await fs.mkdir(path.dirname(targetPath), { recursive: true });
-    await fs.writeFile(targetPath, file.content, "utf8");
-  }
-  return {
-    path: projectDirectory,
-    name: payload.manifest.name,
-  };
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "选择工程保存位置",
+    buttonLabel: "保存到此目录",
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (result.canceled || !result.filePaths[0]) return null;
+  return saveProjectTransaction({
+    payload,
+    mode: "saveAs",
+    parentDirectory: path.resolve(result.filePaths[0]),
+    folderName: safeFolderName,
+    sourceDirectory,
+  });
 });
 
 async function readProjectDirectory(projectDirectory) {

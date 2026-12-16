@@ -48,6 +48,7 @@ interface ProgramStudioApi {
     options?: {
       mode?: "save" | "saveAs";
       path?: string;
+      sourcePath?: string;
     },
   ) => Promise<{ path: string; name: string } | null>;
   openProject: () => Promise<unknown | null>;

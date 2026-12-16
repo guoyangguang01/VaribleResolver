@@ -1022,7 +1022,7 @@ export function useProgramWorkspace() {
         payload,
         mode === "save"
           ? { mode: "save", path: projectPath ?? undefined }
-          : { mode: "saveAs" },
+          : { mode: "saveAs", sourcePath: projectPath ?? undefined },
       );
       if (!saved) return null;
       setProjectName(payload.manifest.name);
