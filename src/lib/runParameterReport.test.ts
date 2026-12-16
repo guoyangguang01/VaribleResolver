@@ -90,6 +90,18 @@ test("records input and output parameter values before and after a run", () => {
     runPath: "C:\\run",
     startedAt: "2026-11-12T00:00:00.000Z",
     finishedAt: "2026-11-12T00:00:01.000Z",
+    outputStatus: "failed",
+    outputContracts: [
+      {
+        outputName: "最大值",
+        discovery: { type: "path" },
+        required: true,
+        expected: "files/output.txt",
+        status: "ambiguous",
+        matchedFiles: ["files/a.txt", "files/b.txt"],
+        message: "匹配多个文件",
+      },
+    ],
   });
 
   assert.deepEqual(
@@ -116,6 +128,10 @@ test("records input and output parameter values before and after a run", () => {
     ["20", "2"],
   );
   assert.equal(phases.after.runtime?.exitCode, 0);
+  assert.equal(report.schemaVersion, 2);
+  assert.equal(report.outputStatus, "failed");
+  assert.equal(phases.after.outputStatus, "failed");
+  assert.equal(phases.after.outputContracts?.length, 1);
 
   const before = buildRunParameterBeforeReport({
     bindings: [input, output],
@@ -188,6 +204,8 @@ test("records input and output parameter values before and after a run", () => {
     },
     runPath: "C:\\run",
     capturedAt: "2026-11-12T00:00:01.000Z",
+    outputStatus: "ok",
+    outputContracts: [],
   });
   assert.equal(after.phase, "after");
   assert.deepEqual(
@@ -195,4 +213,6 @@ test("records input and output parameter values before and after a run", () => {
     ["20", "2"],
   );
   assert.equal(after.runtime?.exitCode, 0);
+  assert.equal(after.schemaVersion, 2);
+  assert.equal(after.outputStatus, "ok");
 });

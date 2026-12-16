@@ -1996,6 +1996,8 @@ export function useProgramWorkspace() {
           inputsBefore: result.inputs,
           outputsAfter: result.outputs,
           runtime: result.runtime,
+          outputContracts: result.outputContracts,
+          outputStatus: result.outputStatus,
           runPath: runWorkspace.path,
           capturedAt: new Date().toISOString(),
         });

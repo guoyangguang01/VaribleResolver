@@ -19,6 +19,7 @@ export function createDiagnosticsReport(options: {
       exitCode?: number | null;
       durationMs?: number;
       outputStatus?: string;
+      outputContracts?: number;
     } | null;
   } | null;
 }): Record<string, unknown>;

@@ -788,6 +788,9 @@ ipcMain.handle("client:export-diagnostics", async (_event, projectPath) => {
               typeof after?.outputStatus === "string"
                 ? after.outputStatus
                 : undefined,
+            outputContracts: Array.isArray(after?.outputContracts)
+              ? after.outputContracts.length
+              : undefined,
           }
         : before
           ? { status: "notFinished" }

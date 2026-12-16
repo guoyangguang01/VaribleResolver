@@ -13,6 +13,7 @@ import type {
   EffectiveInputValue,
   ProjectProgramResult,
 } from "./projectExecution.ts";
+import type { ProjectOutputContractResult } from "./outputDiscovery.ts";
 
 export interface RunParameterValueRecord {
   parameterKey: string;
@@ -28,11 +29,13 @@ export interface RunParameterValueRecord {
 
 export interface RunParameterReport {
   schema: "program-studio-run-parameter-values";
-  schemaVersion: 1;
+  schemaVersion: 2;
   runPath: string;
   startedAt: string;
   finishedAt: string;
   runtime: ProjectProgramResult;
+  outputContracts: ProjectOutputContractResult[];
+  outputStatus: "ok" | "failed";
   parameters: RunParameterValueRecord[];
 }
 
@@ -48,11 +51,13 @@ export interface RunParameterPhaseValue {
 
 export interface RunParameterPhaseReport {
   schema: "program-studio-run-parameter-values";
-  schemaVersion: 1;
+  schemaVersion: 2;
   phase: "before" | "after";
   runPath: string;
   capturedAt: string;
   runtime?: ProjectProgramResult;
+  outputContracts?: ProjectOutputContractResult[];
+  outputStatus?: "ok" | "failed";
   parameters: RunParameterPhaseValue[];
 }
 
@@ -62,6 +67,8 @@ interface BuildRunParameterReportOptions {
   outputsBefore: OutputExtraction[];
   outputsAfter: OutputExtraction[];
   runtime: ProjectProgramResult;
+  outputContracts?: ProjectOutputContractResult[];
+  outputStatus?: "ok" | "failed";
   runPath: string;
   startedAt: string;
   finishedAt: string;
@@ -119,11 +126,13 @@ export function buildRunParameterReport(
   );
   return {
     schema: "program-studio-run-parameter-values",
-    schemaVersion: 1,
+    schemaVersion: 2,
     runPath: options.runPath,
     startedAt: options.startedAt,
     finishedAt: options.finishedAt,
     runtime: options.runtime,
+    outputContracts: options.outputContracts ?? [],
+    outputStatus: options.outputStatus ?? "ok",
     parameters: options.bindings.map((binding) => {
       const key = parameterKey(binding);
       const before =
@@ -176,7 +185,7 @@ export function buildRunParameterBeforeReport(options: {
   );
   return {
     schema: "program-studio-run-parameter-values",
-    schemaVersion: 1,
+    schemaVersion: 2,
     phase: "before",
     runPath: options.runPath,
     capturedAt: options.capturedAt,
@@ -205,6 +214,8 @@ export function buildRunParameterAfterReport(options: {
   inputsBefore: EffectiveInputValue[];
   outputsAfter: OutputExtraction[];
   runtime: ProjectProgramResult;
+  outputContracts?: ProjectOutputContractResult[];
+  outputStatus?: "ok" | "failed";
   runPath: string;
   capturedAt: string;
 }): RunParameterPhaseReport {
@@ -220,11 +231,13 @@ export function buildRunParameterAfterReport(options: {
   );
   return {
     schema: "program-studio-run-parameter-values",
-    schemaVersion: 1,
+    schemaVersion: 2,
     phase: "after",
     runPath: options.runPath,
     capturedAt: options.capturedAt,
     runtime: options.runtime,
+    outputContracts: options.outputContracts ?? [],
+    outputStatus: options.outputStatus ?? "ok",
     parameters: options.bindings.map((binding) => {
       const key = parameterKey(binding);
       const output =
@@ -273,6 +286,8 @@ export function splitRunParameterReport(report: RunParameterReport): {
       runPath: report.runPath,
       capturedAt: report.finishedAt,
       runtime: report.runtime,
+      outputContracts: report.outputContracts,
+      outputStatus: report.outputStatus,
       parameters: report.parameters.map((parameter) => ({
         parameterKey: parameter.parameterKey,
         module: parameter.module,
