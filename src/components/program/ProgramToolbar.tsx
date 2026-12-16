@@ -34,6 +34,7 @@ interface ProgramToolbarProps {
   onImportAwc: () => void;
   onImportProjectPackage: () => void;
   onExportProjectPackage: () => void;
+  onExportDiagnostics: () => void;
   onLoadExample: () => void;
   onRun: () => void;
   onSave: () => void;
@@ -63,6 +64,7 @@ export function ProgramToolbar({
   onImportAwc,
   onImportProjectPackage,
   onExportProjectPackage,
+  onExportDiagnostics,
   onLoadExample,
   onRun,
   onSave,
@@ -321,6 +323,15 @@ export function ProgramToolbar({
             >
               <MoonIcon />
               暗色
+            </button>
+            <div className="runner-menu-separator" role="separator" />
+            <button
+              onClick={() => runMenuAction(onExportDiagnostics)}
+              role="menuitem"
+              type="button"
+            >
+              <FileIcon />
+              导出诊断信息
             </button>
           </div>
         </details>

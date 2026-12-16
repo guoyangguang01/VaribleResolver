@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld("programStudio", {
   listFiles: (request) => ipcRenderer.invoke("client:list-files", request),
   restoreProjectBackup: (projectPath) =>
     ipcRenderer.invoke("client:restore-project-backup", projectPath),
+  exportDiagnostics: (projectPath) =>
+    ipcRenderer.invoke("client:export-diagnostics", projectPath),
   setDirty: (dirty) => ipcRenderer.send("client:set-dirty", Boolean(dirty)),
   setTheme: (preference) =>
     ipcRenderer.send("client:set-theme", preference),

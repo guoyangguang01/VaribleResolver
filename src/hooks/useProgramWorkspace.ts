@@ -1305,6 +1305,26 @@ export function useProgramWorkspace() {
     }
   };
 
+  const exportDiagnostics = async () => {
+    if (!desktopApi) {
+      setNotice({
+        tone: "neutral",
+        text: "Electron 桌面接口不可用，请重新启动客户端。",
+      });
+      return;
+    }
+    try {
+      const exported = await desktopApi.exportDiagnostics(projectPath);
+      if (!exported) return;
+      setNotice({
+        tone: "success",
+        text: `诊断信息已导出：${exported.path}`,
+      });
+    } catch (error) {
+      setNotice({ tone: "error", text: errorMessage(error) });
+    }
+  };
+
   const removeFile = (filePath: string) => {
     const nextFiles = files.filter((file) => file.path !== filePath);
     setFiles(nextFiles);
@@ -2175,6 +2195,6 @@ export function useProgramWorkspace() {
 
 
   return {
-    layout, setLayout, beginResize, resizeWithKeyboard, themePreference, resolvedTheme, themeMenuRef, changeTheme, files, projectName, setProjectName, projectPath, activeFilePath, setActiveFilePath, selection, setSelection, bindings, program, setProgram, argumentText, setArgumentText, workingDirectory, setWorkingDirectory, timeoutMs, setTimeoutMs, launchMode, setLaunchMode, locatorMode, setLocatorMode, editingBindingId, locatorModeValues, parameterQuery, setParameterQuery, parameterDirection, setParameterDirection, collapsedTreeKeys, setCollapsedTreeKeys, locatedBindingId, selectedParameterId, notice, setNotice, isRunning, runtimeResult, runtimeInputs, outputs, outputContracts, awcImportReport, setAwcImportReport, runDialogOpen, setRunDialogOpen, runPath, runReportPath, editorContextMenu, setEditorContextMenu, leftSidebarTab, setLeftSidebarTab, inspectorTab, setInspectorTab, inspectorDrawerOpen, setInspectorDrawerOpen, pendingProjectAction, fileInputRef, editorRef, editorContextMenuRef, isDirty, activeFile, selectedText, editorContextText, outputsByParameterKey, editingBinding, visibleBindings, parameterFileGroups, selectedParameter, commandPreview, selectedBinding, editorHighlightRanges, updateFile, openFiles, loadFa1Example, saveProjectFolder, restoreProjectBackup, requestNewProject, requestOpenProject, requestImportAwc, requestImportProjectPackage, exportProjectPackage, cancelPendingProjectAction, confirmPendingProjectAction, removeFile, moveFile, addBinding, handleEditorContextMenu, addFreeParameter, updateBinding, removeBinding, locateBinding, beginEditLocator, cancelLocatorEdit, applyLocatorEdit, handleEditorDoubleClick, runProgram, cancelRunProgram, openRunParameters, copyCommand, handleFileInput, updateLocatorValue, openProjectFolder,
+    layout, setLayout, beginResize, resizeWithKeyboard, themePreference, resolvedTheme, themeMenuRef, changeTheme, files, projectName, setProjectName, projectPath, activeFilePath, setActiveFilePath, selection, setSelection, bindings, program, setProgram, argumentText, setArgumentText, workingDirectory, setWorkingDirectory, timeoutMs, setTimeoutMs, launchMode, setLaunchMode, locatorMode, setLocatorMode, editingBindingId, locatorModeValues, parameterQuery, setParameterQuery, parameterDirection, setParameterDirection, collapsedTreeKeys, setCollapsedTreeKeys, locatedBindingId, selectedParameterId, notice, setNotice, isRunning, runtimeResult, runtimeInputs, outputs, outputContracts, awcImportReport, setAwcImportReport, runDialogOpen, setRunDialogOpen, runPath, runReportPath, editorContextMenu, setEditorContextMenu, leftSidebarTab, setLeftSidebarTab, inspectorTab, setInspectorTab, inspectorDrawerOpen, setInspectorDrawerOpen, pendingProjectAction, fileInputRef, editorRef, editorContextMenuRef, isDirty, activeFile, selectedText, editorContextText, outputsByParameterKey, editingBinding, visibleBindings, parameterFileGroups, selectedParameter, commandPreview, selectedBinding, editorHighlightRanges, updateFile, openFiles, loadFa1Example, saveProjectFolder, restoreProjectBackup, requestNewProject, requestOpenProject, requestImportAwc, requestImportProjectPackage, exportProjectPackage, exportDiagnostics, cancelPendingProjectAction, confirmPendingProjectAction, removeFile, moveFile, addBinding, handleEditorContextMenu, addFreeParameter, updateBinding, removeBinding, locateBinding, beginEditLocator, cancelLocatorEdit, applyLocatorEdit, handleEditorDoubleClick, runProgram, cancelRunProgram, openRunParameters, copyCommand, handleFileInput, updateLocatorValue, openProjectFolder,
   };
 }

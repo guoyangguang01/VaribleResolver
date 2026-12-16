@@ -7,6 +7,7 @@ import {
 } from "electron";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import yauzl from "yauzl";
@@ -27,6 +28,7 @@ import {
   saveProjectTransaction,
 } from "./projectSave.js";
 import { listFilesRelative } from "./fileListing.js";
+import { createDiagnosticsReport } from "./diagnostics.js";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 const softwareDirectory = resolveSoftwareDirectory({
@@ -739,6 +741,95 @@ ipcMain.handle("client:list-files", async (_event, request) => {
   return listFilesRelative(path.resolve(request.root), {
     recursive: request.recursive === true,
   });
+});
+
+ipcMain.handle("client:export-diagnostics", async (_event, projectPath) => {
+  const projectDirectory =
+    typeof projectPath === "string" && projectPath.trim()
+      ? path.resolve(projectPath)
+      : null;
+  let project = null;
+  if (projectDirectory) {
+    const readJson = async (name) => {
+      try {
+        return JSON.parse(
+          await fs.readFile(path.join(projectDirectory, name), "utf8"),
+        );
+      } catch {
+        return null;
+      }
+    };
+    const manifest = await readJson("project.json");
+    const before = await readJson("run/parameter-values-before.json");
+    const after = await readJson("run/parameter-values-after.json");
+    let backupAvailable = false;
+    try {
+      await fs.access(`${projectDirectory}.program-studio-backup`);
+      backupAvailable = true;
+    } catch {
+      backupAvailable = false;
+    }
+    const runtime = after?.runtime ?? null;
+    project = {
+      schemaVersion:
+        typeof manifest?.schemaVersion === "number"
+          ? manifest.schemaVersion
+          : undefined,
+      fileCount: Array.isArray(manifest?.files)
+        ? manifest.files.length
+        : undefined,
+      backupAvailable,
+      lastRun: runtime
+        ? {
+            status: runtime.status,
+            exitCode: runtime.exitCode ?? null,
+            durationMs: runtime.durationMs,
+            outputStatus:
+              typeof after?.outputStatus === "string"
+                ? after.outputStatus
+                : undefined,
+          }
+        : before
+          ? { status: "notFinished" }
+          : null,
+    };
+  }
+  const report = createDiagnosticsReport({
+    appVersion: app.getVersion(),
+    isPackaged: app.isPackaged,
+    platform: process.platform,
+    arch: process.arch,
+    osRelease: os.release(),
+    electronVersion: process.versions.electron,
+    chromeVersion: process.versions.chrome,
+    nodeVersion: process.versions.node,
+    softwareDirectory,
+    projectDirectory,
+    project,
+  });
+  const stamp = new Date()
+    .toISOString()
+    .replace(/[:.]/g, "-")
+    .slice(0, 19);
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: "导出 Program Studio 诊断信息",
+    buttonLabel: "导出",
+    defaultPath: path.join(
+      app.getPath("documents"),
+      `program-studio-diagnostics-${stamp}.json`,
+    ),
+    filters: [{ name: "JSON", extensions: ["json"] }],
+  });
+  if (result.canceled || !result.filePath) return null;
+  await fs.writeFile(
+    result.filePath,
+    `${JSON.stringify(report, null, 2)}\n`,
+    "utf8",
+  );
+  return {
+    path: result.filePath,
+    name: path.basename(result.filePath),
+  };
 });
 
 const cliArguments = projectCliArguments();

@@ -263,7 +263,8 @@ Program Studio 是运行在用户本机环境中的工具软件，按照“用�
 - 已增加 Windows 与 Ubuntu 的核心/CLI 构建测试 CI。
 - Windows CI 已覆盖 Electron UI 回归（`program-launcher` 与桌面桥接用例）。
 - Windows CI 已生成 `win-unpacked` 打包客户端并执行启动冒烟。
-- 仍待完成：Linux Electron 打包与 UI 冒烟、NSIS/便携安装包产物验证、代码签名和诊断信息导出。
+- 已支持从“视图”菜单导出本地诊断 JSON，包含版本、平台、软件目录和当前工程运行摘要，不上传数据。
+- 仍待完成：Linux Electron 打包与 UI 冒烟、NSIS/便携安装包产物验证和代码签名。
 
 演进内容：
 

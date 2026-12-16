@@ -102,6 +102,7 @@ export default function ProgramLauncher() {
     requestImportAwc,
     requestImportProjectPackage,
     exportProjectPackage,
+    exportDiagnostics,
     cancelPendingProjectAction,
     confirmPendingProjectAction,
     removeFile,
@@ -192,6 +193,7 @@ export default function ProgramLauncher() {
           onImportAwc={requestImportAwc}
           onImportProjectPackage={requestImportProjectPackage}
           onExportProjectPackage={() => void exportProjectPackage()}
+          onExportDiagnostics={() => void exportDiagnostics()}
           onLoadExample={loadFa1Example}
           onRun={openRunParameters}
           onSave={() => void saveProjectFolder("auto")}
