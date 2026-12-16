@@ -296,3 +296,50 @@ test("keeps a seeded output when the output contract requests a reference copy",
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("removes reference outputs without treating a glob as a file path", async () => {
+  const root = await fs.mkdtemp(
+    path.join(os.tmpdir(), "program-studio-glob-seed-"),
+  );
+  const project = path.join(root, "project");
+  try {
+    await fs.mkdir(path.join(project, "files"), { recursive: true });
+    await fs.writeFile(
+      path.join(project, "files", "reference.csv"),
+      "reference\n",
+      "utf8",
+    );
+    await writeJson(path.join(project, "project.json"), {
+      schema: "program-studio-folder-project",
+      schemaVersion: 5,
+      modules: [],
+      files: [
+        {
+          path: "files/reference.csv",
+          roles: ["output-reference"],
+        },
+      ],
+    });
+    await writeJson(path.join(project, "outputs.json"), {
+      outputs: [
+        {
+          name: "curves",
+          referenceFile: "files/reference.csv",
+          runtimePath: "results/**/*.csv",
+          required: true,
+          seed: "never",
+          discovery: { type: "glob" },
+        },
+      ],
+    });
+
+    const run = await createProjectRunWorkspace(project);
+    await assert.rejects(
+      fs.access(path.join(run.path, "files", "reference.csv")),
+      /ENOENT/,
+    );
+    assert.equal(await fs.stat(run.path).then((stat) => stat.isDirectory()), true);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

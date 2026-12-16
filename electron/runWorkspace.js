@@ -117,6 +117,15 @@ async function applyOutputSeedPolicy({
     ) {
       continue;
     }
+    if (output.discovery?.type && output.discovery.type !== "path") {
+      if (typeof output.referenceFile === "string") {
+        await fs.rm(
+          resolveInside(runDirectory, output.referenceFile),
+          { force: true },
+        );
+      }
+      continue;
+    }
     const roles = rolesByPath.get(path.normalize(output.runtimePath));
     if (
       roles &&

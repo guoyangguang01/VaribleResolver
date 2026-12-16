@@ -13,6 +13,12 @@ import {
 } from "./launcher.ts";
 import { isLocatorKind } from "./locators/registry.ts";
 import {
+  compileOutputGlob,
+  normalizeDiscoveryPath,
+  type ProjectOutputDiscovery,
+  type ProjectOutputSpec,
+} from "./outputDiscovery.ts";
+import {
   expandRuntimePathMacros,
   hasRuntimePathMacro,
 } from "./runtimePathMacros.ts";
@@ -23,6 +29,12 @@ export const PROJECT_VERSION = 5;
 export type ProjectSchemaVersion = typeof PROJECT_VERSION;
 export type ProjectFileRole = LaunchFileRole;
 export type ProjectLaunchMode = "direct" | "shell";
+export type {
+  ProjectOutputContractResult,
+  ProjectOutputDiscovery,
+  ProjectOutputSpec,
+  OutputContractStatus,
+} from "./outputDiscovery.ts";
 
 export interface ProjectFileEntry {
   path: string;
@@ -33,17 +45,6 @@ export interface ProjectModule {
   name: string;
   files: string[];
   order: number;
-}
-
-export interface ProjectOutputSpec {
-  name: string;
-  referenceFile?: string;
-  runtimePath: string;
-  required: boolean;
-  seed: "never" | "copy-reference";
-  discovery: {
-    type: "path";
-  };
 }
 
 export interface ProjectOutputConfig {
@@ -298,6 +299,107 @@ function parseTimeoutMs(value: unknown): number | undefined {
   return value;
 }
 
+function parseMatchBound(value: unknown, field: string): number | undefined {
+  if (value === undefined) return undefined;
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 0
+  ) {
+    throw new ProjectFormatError(`${field} 必须是非负整数。`);
+  }
+  return value;
+}
+
+function normalizeOutputDiscovery(
+  value: unknown,
+  runtimePath: string,
+  seed: ProjectOutputSpec["seed"],
+  referenceFile?: string,
+): ProjectOutputDiscovery {
+  if (!isRecord(value) || typeof value.type !== "string") {
+    throw new ProjectFormatError("输出发现配置无效。");
+  }
+  if (seed === "copy-reference" && !referenceFile) {
+    throw new ProjectFormatError(
+      `输出“${runtimePath}”使用参考文件复制时必须配置 referenceFile。`,
+    );
+  }
+  if (seed === "copy-reference" && value.type !== "path") {
+    throw new ProjectFormatError(
+      "copy-reference 仅支持固定路径输出。",
+    );
+  }
+  if (value.type === "path") {
+    return { type: "path" };
+  }
+  if (
+    value.type === "glob" ||
+    value.type === "manifest" ||
+    value.type === "directory"
+  ) {
+    const minMatches = parseMatchBound(
+      value.minMatches,
+      "outputs.minMatches",
+    );
+    const maxMatches = parseMatchBound(
+      value.maxMatches,
+      "outputs.maxMatches",
+    );
+    if (
+      minMatches !== undefined &&
+      maxMatches !== undefined &&
+      maxMatches < minMatches
+    ) {
+      throw new ProjectFormatError(
+        "outputs.maxMatches 不能小于 minMatches。",
+      );
+    }
+    const bounds = {
+      ...(minMatches !== undefined ? { minMatches } : {}),
+      ...(maxMatches !== undefined ? { maxMatches } : {}),
+    };
+    if (value.type === "glob") {
+      compileOutputGlob(runtimePath);
+      return { type: "glob", ...bounds };
+    }
+    if (value.type === "manifest") {
+      const key =
+        value.key === undefined
+          ? undefined
+          : requiredString(value.key, "outputs.discovery.key").trim();
+      return {
+        type: "manifest",
+        ...(key ? { key } : {}),
+        ...bounds,
+      };
+    }
+    const recursive = value.recursive === true;
+    const include =
+      value.include === undefined
+        ? undefined
+        : normalizeDiscoveryPath(
+            requiredString(value.include, "outputs.discovery.include"),
+          );
+    const exclude =
+      value.exclude === undefined
+        ? undefined
+        : normalizeDiscoveryPath(
+            requiredString(value.exclude, "outputs.discovery.exclude"),
+          );
+    if (include) compileOutputGlob(include);
+    if (exclude) compileOutputGlob(exclude);
+    return {
+      type: "directory",
+      ...(recursive ? { recursive: true } : {}),
+      ...(include ? { include } : {}),
+      ...(exclude ? { exclude } : {}),
+      ...bounds,
+    };
+  }
+  throw new ProjectFormatError("当前只支持 path、glob、manifest 和 directory 输出发现。");
+}
+
 function validLocator(value: unknown): value is LaunchLocator {
   return (
     isRecord(value) &&
@@ -341,19 +443,19 @@ function parseProjectOutputs(
       output.seed === "copy-reference" || output.seed === "never"
         ? output.seed
         : "never";
-    if (
-      !isRecord(output.discovery) ||
-      output.discovery.type !== "path"
-    ) {
-      throw new ProjectFormatError("当前只支持固定路径输出发现。");
-    }
+    const discovery = normalizeOutputDiscovery(
+      output.discovery,
+      runtimePath,
+      seed,
+      referenceFile,
+    );
     outputs.push({
       name,
       ...(referenceFile ? { referenceFile } : {}),
       runtimePath,
       required: output.required !== false,
       seed,
-      discovery: { type: "path" },
+      discovery,
     });
     usedNames.add(name.toLowerCase());
   }
@@ -584,11 +686,18 @@ export function serializeProjectFolder(
             throw new ProjectFormatError("输出文件名称不能为空或重复。");
           }
           usedOutputNames.add(name.toLowerCase());
+          const discovery = normalizeOutputDiscovery(
+            output.discovery,
+            output.runtimePath,
+            output.seed,
+            output.referenceFile,
+          );
           return {
             ...output,
             name,
             ...(referenceFile ? { referenceFile } : {}),
             runtimePath: normalizeRelativePath(output.runtimePath),
+            discovery,
           };
         })
       : [...inferredOutputReferences].map((referenceFile) => ({

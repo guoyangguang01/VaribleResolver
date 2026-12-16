@@ -546,6 +546,51 @@ test("round trips an optional launch timeout", () => {
   );
 });
 
+test("round trips glob, manifest, and directory output discovery", () => {
+  const input = createLaunchFile(
+    "C:\\Cases\\outputs\\input.ccl",
+    "value = 1\n",
+  );
+  const project = serializeProjectFolder({
+    name: "输出发现工程",
+    program: "C:\\Tools\\runner.exe",
+    arguments: "",
+    workingDirectory: "files",
+    files: [input],
+    bindings: [],
+    outputs: [
+      {
+        name: "curves",
+        runtimePath: "results/**/*.csv",
+        required: true,
+        seed: "never",
+        discovery: { type: "glob", minMatches: 1, maxMatches: 20 },
+      },
+      {
+        name: "manifestReport",
+        runtimePath: "result/manifest.json",
+        required: false,
+        seed: "never",
+        discovery: { type: "manifest", key: "report", maxMatches: 1 },
+      },
+      {
+        name: "scans",
+        runtimePath: "results",
+        required: true,
+        seed: "never",
+        discovery: {
+          type: "directory",
+          recursive: true,
+          include: "*.csv",
+          exclude: "tmp-*",
+        },
+      },
+    ],
+  });
+  const parsed = parseProjectFolder(project);
+  assert.deepEqual(parsed.outputs, project.outputs.outputs);
+});
+
 test("uses only the fixed project path across a project round trip", () => {
   const config = createLaunchFile(
     "C:\\Cases\\fa1\\working\\CFX1.ccl",
