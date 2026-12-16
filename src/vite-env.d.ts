@@ -55,6 +55,11 @@ interface ProgramStudioApi {
   prepareRunWorkspace: (
     runPath: string,
   ) => Promise<{ path: string; softwareDirectory?: string }>;
+  checkRunTargets: (request: {
+    program: string;
+    cwd?: string;
+    environment?: Record<string, string>;
+  }) => Promise<void>;
   runProgram: (request: {
     mode?: "direct" | "shell";
     program: string;

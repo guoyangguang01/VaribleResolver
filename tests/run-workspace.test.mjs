@@ -7,7 +7,10 @@ import {
   createProjectRunWorkspace,
   prepareProjectRunWorkspace,
 } from "../electron/runWorkspace.js";
-import { expandEnvironmentVariables } from "../electron/processRunner.js";
+import {
+  checkRunTargets,
+  expandEnvironmentVariables,
+} from "../electron/processRunner.js";
 
 test("expands environment variables in runtime commands", () => {
   assert.equal(
@@ -21,6 +24,36 @@ test("expands environment variables in runtime commands", () => {
     () => expandEnvironmentVariables("%MISSING_ROOT%/runner.exe", {}),
     /环境变量未设置：MISSING_ROOT/,
   );
+});
+
+test("checks only that the configured program and working directory exist", async () => {
+  const root = await fs.mkdtemp(
+    path.join(os.tmpdir(), "program-studio-run-targets-"),
+  );
+  try {
+    await checkRunTargets({
+      program: process.execPath,
+      cwd: root,
+    });
+    await assert.rejects(
+      () =>
+        checkRunTargets({
+          program: path.join(root, "missing-program"),
+          cwd: root,
+        }),
+      /程序不存在/,
+    );
+    await assert.rejects(
+      () =>
+        checkRunTargets({
+          program: process.execPath,
+          cwd: path.join(root, "missing-directory"),
+        }),
+      /工作目录不存在/,
+    );
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });
 
 async function writeJson(filePath, value) {

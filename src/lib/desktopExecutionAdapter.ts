@@ -5,12 +5,10 @@ import type {
 } from "./projectExecution.ts";
 import {
   assertInsideRoot,
-  isInsideRoot,
 } from "../../electron/projectPaths.js";
 
 export interface DesktopExecutionAdapterOptions {
   writableRoot?: string;
-  softwareDirectory?: string;
 }
 
 export function createDesktopExecutionAdapter(
@@ -19,9 +17,6 @@ export function createDesktopExecutionAdapter(
 ): ProjectExecutionAdapter {
   const writableRoot = options.writableRoot
     ? options.writableRoot
-    : null;
-  const softwareDirectory = options.softwareDirectory
-    ? options.softwareDirectory
     : null;
   return {
     async readFile(filePath) {
@@ -54,19 +49,14 @@ export function createDesktopExecutionAdapter(
         await api.prepareRunWorkspace(writableRoot);
       }
     },
+    async checkRunTargets(request) {
+      await api.checkRunTargets({
+        program: request.program,
+        cwd: request.cwd,
+        environment: request.environment,
+      });
+    },
     async runProgram(request: ProjectProgramRequest) {
-      if (
-        request.cwd &&
-        writableRoot &&
-        !isInsideRoot(request.cwd, writableRoot) &&
-        !(softwareDirectory && isInsideRoot(request.cwd, softwareDirectory))
-      ) {
-        assertInsideRoot(
-          request.cwd,
-          writableRoot,
-          `路径不在生成工程内：${request.cwd}`,
-        );
-      }
       return api.runProgram({
         mode: request.mode,
         program: request.program,

@@ -406,10 +406,8 @@ test("project CLI returns non-zero when the target program fails", async () => {
       ],
       process.cwd(),
     );
-    assert.equal(missing.code, 2);
-    const missingReport = JSON.parse(missing.stdout);
-    assert.equal(missingReport.execution.runtime.status, "failed");
-    assert.equal(missingReport.execution.runtime.exitCode, null);
+    assert.equal(missing.code, 1);
+    assert.match(missing.stderr, /程序不存在/);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }

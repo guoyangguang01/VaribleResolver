@@ -37,6 +37,11 @@ export interface ProjectProgramRequest {
   environment?: Record<string, string>;
 }
 
+export type ProjectRunTargetRequest = Pick<
+  ProjectProgramRequest,
+  "program" | "cwd" | "environment"
+>;
+
 export interface ProjectProgramResult {
   status: "completed" | "failed";
   exitCode: number | null;
@@ -66,6 +71,7 @@ export interface ProjectExecutionAdapter {
     files: Array<{ path: string; content: string }>,
   ): Promise<unknown>;
   prepareRunWorkspace?(): Promise<unknown>;
+  checkRunTargets?(request: ProjectRunTargetRequest): Promise<void>;
   runProgram(request: ProjectProgramRequest): Promise<ProjectProgramResult>;
 }
 
@@ -491,6 +497,11 @@ export async function executeProjectWithOverrides(
       runtimeDirectories,
     ),
   }));
+  await adapter.checkRunTargets?.({
+    program: runtimeSnapshot.program.trim(),
+    cwd: runtimeSnapshot.workingDirectory.trim() || undefined,
+    environment: runtimeSnapshot.environment,
+  });
   const resolvedOverrides = resolveInputOverrides(
     runtimeSnapshot,
     expandedOverrides,

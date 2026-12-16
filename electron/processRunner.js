@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import fs from "node:fs/promises";
+import path from "node:path";
 
 const MAX_OUTPUT_BYTES = 1024 * 1024;
 
@@ -23,6 +25,127 @@ export function expandEnvironmentVariables(value, environment) {
   return expanded;
 }
 
+function isMissingPathError(error) {
+  return (
+    error &&
+    typeof error === "object" &&
+    "code" in error &&
+    (error.code === "ENOENT" || error.code === "ENOTDIR")
+  );
+}
+
+async function isFile(filePath) {
+  try {
+    return (await fs.stat(filePath)).isFile();
+  } catch (error) {
+    if (isMissingPathError(error)) return false;
+    throw error;
+  }
+}
+
+function commandVariants(command, platform, environment) {
+  if (platform !== "win32") return [command];
+  const extensions = String(
+    environment.PATHEXT || ".COM;.EXE;.BAT;.CMD",
+  )
+    .split(";")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const currentExtension = path.win32.extname(command).toLowerCase();
+  if (
+    currentExtension &&
+    extensions.some(
+      (extension) => extension.toLowerCase() === currentExtension,
+    )
+  ) {
+    return [command];
+  }
+  return [command, ...extensions.map((extension) => `${command}${extension}`)];
+}
+
+export async function resolveProgramPath(
+  program,
+  options = {},
+) {
+  const platform = options.platform ?? process.platform;
+  const environment = options.environment ?? process.env;
+  const cwd = options.cwd ? path.resolve(options.cwd) : process.cwd();
+  const hasSeparator =
+    platform === "win32"
+      ? /[\\/]/.test(program) || /^[A-Za-z]:/.test(program)
+      : program.includes("/");
+  if (hasSeparator) {
+    const base = path.isAbsolute(program)
+      ? program
+      : path.resolve(cwd, program);
+    for (const candidate of commandVariants(base, platform, environment)) {
+      if (await isFile(candidate)) return candidate;
+    }
+    return null;
+  }
+
+  const pathKey =
+    platform === "win32"
+      ? Object.keys(environment).find(
+          (key) => key.toLowerCase() === "path",
+        )
+      : "PATH";
+  const directories = String(pathKey ? environment[pathKey] ?? "" : "")
+    .split(platform === "win32" ? ";" : ":")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const variants = commandVariants(program, platform, environment);
+  for (const directory of directories) {
+    for (const variant of variants) {
+      const candidate = path.resolve(directory, variant);
+      if (await isFile(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+export async function checkRunTargets(request) {
+  if (
+    !request ||
+    typeof request.program !== "string" ||
+    !request.program.trim()
+  ) {
+    throw new Error("程序路径不能为空。");
+  }
+  const environment = { ...process.env, ...request.environment };
+  const program = expandEnvironmentVariables(
+    request.program.trim(),
+    environment,
+  );
+  const cwd =
+    typeof request.cwd === "string" && request.cwd.trim()
+      ? path.resolve(
+          expandEnvironmentVariables(request.cwd.trim(), environment),
+        )
+      : undefined;
+  if (cwd) {
+    let stat;
+    try {
+      stat = await fs.stat(cwd);
+    } catch (error) {
+      if (isMissingPathError(error)) {
+        throw new Error(`工作目录不存在：${cwd}`);
+      }
+      throw error;
+    }
+    if (!stat.isDirectory()) {
+      throw new Error(`工作目录不是文件夹：${cwd}`);
+    }
+  }
+  const resolved = await resolveProgramPath(program, {
+    cwd,
+    environment,
+  });
+  if (!resolved) {
+    throw new Error(`程序不存在：${program}`);
+  }
+}
+
 function captureChunk(chunks, state, chunk) {
   if (state.bytes >= MAX_OUTPUT_BYTES) return;
   const remaining = MAX_OUTPUT_BYTES - state.bytes;
@@ -31,10 +154,8 @@ function captureChunk(chunks, state, chunk) {
   state.bytes += captured.length;
 }
 
-export function runProgram(request) {
-  if (!request || typeof request.program !== "string" || !request.program.trim()) {
-    return Promise.reject(new Error("程序路径不能为空。"));
-  }
+export async function runProgram(request) {
+  await checkRunTargets(request);
   const args = Array.isArray(request.args)
     ? request.args.map((argument) => String(argument))
     : [];
@@ -54,7 +175,7 @@ export function runProgram(request) {
       ? expandEnvironmentVariables(request.cwd, environment)
       : undefined;
   } catch (error) {
-    return Promise.reject(error);
+    throw error;
   }
   const startedAt = Date.now();
   return new Promise((resolve) => {

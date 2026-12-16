@@ -44,13 +44,16 @@ test("local executor refuses file access outside the generated project", async (
   }
 });
 
-test("local executor expands software paths and allows software as cwd", async () => {
+test("local executor checks targets and allows a configured external cwd", async () => {
   const root = await fs.mkdtemp(
     path.join(os.tmpdir(), "regparser-adapter-"),
   );
   const software = await fs.mkdtemp(
     path.join(os.tmpdir(), "regparser-software-"),
   );
+    const external = await fs.mkdtemp(
+      path.join(os.tmpdir(), "regparser-external-cwd-"),
+    );
   try {
     await fs.mkdir(path.join(root, "files"), { recursive: true });
     await fs.writeFile(
@@ -74,15 +77,37 @@ test("local executor expands software paths and allows software as cwd", async (
       `${root}\\files\\case.ccl\n${software}\\bin\\tool.exe\n`,
     );
 
+    await adapter.checkRunTargets?.({
+      program: process.execPath,
+      cwd: external,
+    });
+    await assert.rejects(
+      () =>
+        adapter.checkRunTargets?.({
+          program: path.join(software, "missing-program.exe"),
+          cwd: external,
+        }),
+      /程序不存在/,
+    );
+    await assert.rejects(
+      () =>
+        adapter.checkRunTargets?.({
+          program: process.execPath,
+          cwd: path.join(external, "missing-directory"),
+        }),
+      /工作目录不存在/,
+    );
+
     const result = await adapter.runProgram({
       mode: "direct",
       program: process.execPath,
       args: ["-e", "process.exit(0)"],
-      cwd: software,
+      cwd: external,
     });
     assert.equal(result.status, "completed");
   } finally {
     await fs.rm(root, { recursive: true, force: true });
     await fs.rm(software, { recursive: true, force: true });
+    await fs.rm(external, { recursive: true, force: true });
   }
 });

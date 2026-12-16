@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld("programStudio", {
     ipcRenderer.invoke("client:create-run-workspace", projectPath),
   prepareRunWorkspace: (runPath) =>
     ipcRenderer.invoke("client:prepare-run-workspace", runPath),
+  checkRunTargets: (request) =>
+    ipcRenderer.invoke("client:check-run-targets", request),
   runProgram: (request) =>
     ipcRenderer.invoke("client:run-program", request),
   setDirty: (dirty) => ipcRenderer.send("client:set-dirty", Boolean(dirty)),

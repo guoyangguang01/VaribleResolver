@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import yauzl from "yauzl";
 import { assertInsideRoot } from "./projectPaths.js";
-import { runProgram } from "./processRunner.js";
+import { checkRunTargets, runProgram } from "./processRunner.js";
 import {
   createProjectPackageBuffer,
   extractProjectPackage,
@@ -690,7 +690,7 @@ ipcMain.handle("client:prepare-run-workspace", async (_event, runPath) => {
   return { ...workspace, softwareDirectory };
 });
 
-ipcMain.handle("client:run-program", async (_event, request) => {
+function normalizeProgramRequest(request) {
   if (!request || typeof request.program !== "string" || !request.program.trim()) {
     throw new Error("程序路径不能为空。");
   }
@@ -714,13 +714,21 @@ ipcMain.handle("client:run-program", async (_event, request) => {
           ]),
         )
       : {};
-  return runProgram({
+  return {
     mode,
     program: request.program.trim(),
     args,
     cwd,
     environment,
-  });
+  };
+}
+
+ipcMain.handle("client:check-run-targets", async (_event, request) => {
+  await checkRunTargets(normalizeProgramRequest(request));
+});
+
+ipcMain.handle("client:run-program", async (_event, request) => {
+  return runProgram(normalizeProgramRequest(request));
 });
 
 const cliArguments = projectCliArguments();

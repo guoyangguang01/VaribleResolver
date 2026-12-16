@@ -1837,7 +1837,6 @@ export function useProgramWorkspace() {
         },
         adapter: createDesktopExecutionAdapter(desktopApi, {
           writableRoot: runWorkspace.path,
-          softwareDirectory: runWorkspace.softwareDirectory,
         }),
       });
       setRuntimeResult(result.runtime);

@@ -2,9 +2,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {
   assertInsideRoot,
-  isInsideRoot,
 } from "../../electron/projectPaths.js";
-import { runProgram } from "../../electron/processRunner.js";
+import {
+  checkRunTargets as checkProcessRunTargets,
+  runProgram,
+} from "../../electron/processRunner.js";
 import { prepareProjectRunWorkspace } from "../../electron/runWorkspace.js";
 import type {
   ProjectExecutionAdapter,
@@ -83,22 +85,10 @@ export function createLocalExecutionAdapter(
         });
       }
     },
+    async checkRunTargets(request) {
+      await checkProcessRunTargets(request);
+    },
     async runProgram(request) {
-      if (
-        request.cwd &&
-        writableRoot &&
-        !isInsideRoot(path.resolve(request.cwd), writableRoot) &&
-        !(
-          softwareDirectory &&
-          isInsideRoot(path.resolve(request.cwd), softwareDirectory)
-        )
-      ) {
-        assertInsideRoot(
-          path.resolve(request.cwd),
-          writableRoot,
-          `路径不在生成工程内：${request.cwd}`,
-        );
-      }
       return runProgram(request);
     },
   };

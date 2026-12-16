@@ -278,9 +278,7 @@ function fileStemFromPath(value: string): string {
 
 function packagedWorkingDirectory(snapshot: ProjectSnapshot): string {
   const configured = snapshot.workingDirectory.trim();
-  return /^#UCW_(?:PRJ|EXE)_DIR#(?:[\\/]|$)/i.test(configured)
-    ? configured
-    : "files";
+  return configured || "files";
 }
 
 function validLocator(value: unknown): value is LaunchLocator {

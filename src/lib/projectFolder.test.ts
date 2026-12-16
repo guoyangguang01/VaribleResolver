@@ -63,7 +63,7 @@ test("serializes a folder project with separate launch and parameter files", () 
   );
   assert.equal(project.manifest.schemaVersion, 5);
   assert.equal(project.launch.mode, "direct");
-  assert.equal(project.launch.workingDirectory, "files");
+  assert.equal(project.launch.workingDirectory, "C:\\Cases\\fa1");
   assert.deepEqual(project.manifest.files[0].roles, ["input"]);
   assert.deepEqual(project.manifest.modules, [
     { name: "CFX1", files: ["files/CFX1.ccl"], order: 1 },
@@ -106,7 +106,7 @@ test("parses a folder project with its generated project path", () => {
   assert.equal(parsed.bindings[0].description, "计算总时长");
   assert.equal(
     parsed.launch.workingDirectory,
-    "files",
+    "C:\\Cases\\fa1",
   );
 });
 
@@ -494,7 +494,7 @@ test("preserves nested paths for packaged project files", () => {
   assert.equal(project.files[0].path, "files/nested/config/data.ccl");
 });
 
-test("uses the fixed files working directory", () => {
+test("preserves an explicitly configured working directory", () => {
   const config = createLaunchFile(
     "C:\\Cases\\fa1\\CFX1.ccl",
     "Total Time = 0.04 [s]",
@@ -507,13 +507,13 @@ test("uses the fixed files working directory", () => {
     files: [config],
     bindings: [],
   });
-  assert.equal(custom.launch.workingDirectory, "files");
+  assert.equal(custom.launch.workingDirectory, "D:\\Shared\\runtime");
 
   const parsed = parseProjectFolder({
     ...custom,
     folderPath: "D:\\Generated\\custom-working-directory",
   });
-  assert.equal(parsed.launch.workingDirectory, "files");
+  assert.equal(parsed.launch.workingDirectory, "D:\\Shared\\runtime");
 });
 
 test("uses only the fixed project path across a project round trip", () => {
