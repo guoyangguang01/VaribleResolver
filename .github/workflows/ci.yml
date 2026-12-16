@@ -78,8 +78,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Package unpacked client
-        run: npm run package:dir
+      - name: Package Windows installers
+        run: npm run package
+
+      - name: Verify release artifacts
+        run: npm run verify:package
 
       - name: Packaged client smoke
         env:
