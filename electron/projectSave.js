@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { lstatSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { assertInsideRoot } from "./projectPaths.js";
+import { assertInsideRoot, isInsideRoot } from "./projectPaths.js";
 import {
   PROJECT_SCHEMA,
   PROJECT_VERSION,
@@ -169,8 +169,17 @@ export async function saveProjectTransaction({
       ? path.resolve(projectDirectory)
       : path.resolve(parentDirectory, folderName);
   const parent = path.dirname(target);
+  const resolvedSource = sourceDirectory
+    ? path.resolve(sourceDirectory)
+    : null;
+  const stageParent =
+    mode === "saveAs" &&
+    resolvedSource &&
+    (parent === resolvedSource || isInsideRoot(parent, resolvedSource))
+      ? path.dirname(resolvedSource)
+      : parent;
   const stage = path.join(
-    parent,
+    stageParent,
     `.program-studio-save-${randomUUID()}`,
   );
 
@@ -200,7 +209,7 @@ export async function saveProjectTransaction({
       await fs.mkdir(parent, { recursive: true });
       await fs.rm(stage, { recursive: true, force: true });
       const previousManifest = sourceDirectory
-        ? await copyProjectDirectory(sourceDirectory, stage)
+        ? await copyProjectDirectory(resolvedSource, stage)
         : null;
       if (!previousManifest) {
         await fs.mkdir(stage, { recursive: true });

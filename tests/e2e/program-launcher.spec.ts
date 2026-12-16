@@ -64,6 +64,10 @@ async function chooseProjectAction(page: Page, name: string) {
   await runner.getByRole("menuitem", { name, exact: true }).click();
 }
 
+async function loadExampleProject(page: Page) {
+  await chooseProjectAction(page, "打开默认测试工程");
+}
+
 async function chooseViewAction(page: Page, name: string) {
   const runner = page.locator("#program-runner");
   await runner.locator('summary[aria-label="视图菜单"]').click();
@@ -111,7 +115,7 @@ test.describe("default fa1 project", () => {
 
 test("opens the default test project from the project menu", async ({ page }) => {
   const runner = page.locator("#program-runner");
-  await expect(runner.locator(".runner-load-example")).toHaveCount(0);
+  await expect(runner.getByLabel("工程名称")).toHaveValue("未命名工程");
 
   await chooseProjectAction(page, "打开默认测试工程");
 
@@ -321,7 +325,7 @@ test("loads the fa1 standard example with path files and row-column parameters",
   page,
 }) => {
   const runner = page.locator("#program-runner");
-  await runner.locator(".runner-load-example").click();
+  await loadExampleProject(page);
 
   await runner.getByRole("tab", { name: "资源" }).click();
   await expect(runner.locator(".runner-file-item")).toHaveCount(9);
@@ -409,7 +413,7 @@ test("loads the fa1 standard example with path files and row-column parameters",
 
 test("highlights Python syntax in the light theme", async ({ page }) => {
   const runner = page.locator("#program-runner");
-  await runner.locator(".runner-load-example").click();
+  await loadExampleProject(page);
   await runner.locator('summary[aria-label="视图菜单"]').click();
   await runner.getByRole("menuitemradio", { name: "亮色" }).click();
   await runner
@@ -456,7 +460,7 @@ test("locates and highlights the matching parameter row from an editor selection
   page,
 }) => {
   const runner = page.locator("#program-runner");
-  await runner.locator(".runner-load-example").click();
+  await loadExampleProject(page);
 
   await selectInRunner(
     page,
@@ -481,7 +485,7 @@ test("double-clicking a highlighted value locates its parameter row", async ({
   page,
 }) => {
   const runner = page.locator("#program-runner");
-  await runner.locator(".runner-load-example").click();
+  await loadExampleProject(page);
 
   const highlight = runner
     .locator(".runner-editor-shell .cm-variable-highlight")
@@ -663,11 +667,14 @@ test("loads and saves a folder project with files and launch configuration", asy
     .evaluate((element) => {
       const view = (element as HTMLElement & { __cmView?: any }).__cmView;
       if (!view) throw new Error("CodeMirror view not found");
+      const source = view.state.doc.toString();
+      const from = source.indexOf("42");
+      if (from < 0) throw new Error("Target value not found");
       view.dispatch({
         changes: {
-          from: 0,
-          to: view.state.doc.length,
-          insert: "VALUE: 43\n",
+          from,
+          to: from + 2,
+          insert: "43",
         },
       });
     });
@@ -699,7 +706,7 @@ test("loads and saves a folder project with files and launch configuration", asy
   expect(savedManifest.name).toBe("工程 A");
   expect(savedLaunch.mode).toBe("shell");
   expect(savedLaunch.arguments).toBe("--input data.txt");
-  expect(savedLaunch.workingDirectory).toBe("files");
+  expect(savedLaunch.workingDirectory).toBe(root);
   expect(saved.bindings).toHaveLength(3);
   expect(saved.bindings[0]).toMatchObject({
     parameterType: "boolean",
@@ -797,7 +804,7 @@ test("exports and imports a project package as a normal project directory", asyn
   );
 
   const runner = page.locator("#program-runner");
-  await runner.locator(".runner-load-example").click();
+  await loadExampleProject(page);
   await expect(runner.getByLabel("工程名称")).toHaveValue(
     "fa1 标准执行示例",
   );
@@ -1115,7 +1122,7 @@ test("creates a new empty project after confirming unsaved changes", async ({
   page,
 }) => {
   const runner = page.locator("#program-runner");
-  await runner.locator(".runner-load-example").click();
+  await loadExampleProject(page);
   await runner.getByLabel("工程名称").fill("修改后的默认工程");
   await expect(runner.getByLabel("有未保存的更改")).toBeVisible();
 

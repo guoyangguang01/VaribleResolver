@@ -29,7 +29,7 @@ export function createDesktopExecutionAdapter(
       }
       const [file] = await api.readFiles([filePath]);
       return file
-        ? { path: file.path, content: file.content }
+        ? { path: filePath, content: file.content }
         : null;
     },
     writeFiles(files) {

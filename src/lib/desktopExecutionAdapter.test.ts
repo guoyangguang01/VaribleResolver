@@ -33,6 +33,12 @@ test("desktop execution forwards timeout and cancels by request id", async () =>
       listedRequest = request;
       return ["files/a.csv", "files/nested/b.csv"];
     },
+    readFiles: async () => [
+      {
+        path: "C:\\run\\files\\report.txt",
+        content: "result = 17\n",
+      },
+    ],
   } as unknown as ProgramStudioApi;
   const adapter = createDesktopExecutionAdapter(api, {
     writableRoot: "/run",
@@ -66,4 +72,8 @@ test("desktop execution forwards timeout and cancels by request id", async () =>
       Promise.resolve([]),
     /路径不在生成工程内/,
   );
+  assert.deepEqual(await adapter.readFile("/run/files/report.txt"), {
+    path: "/run/files/report.txt",
+    content: "result = 17\n",
+  });
 });

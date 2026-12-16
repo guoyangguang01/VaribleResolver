@@ -35,3 +35,27 @@ jobs:
 
       - name: Test
         run: npm test
+
+  windows-ui:
+    name: Windows Electron UI
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Electron UI regression
+        run: npm run test:ui -- tests/e2e/program-launcher.spec.ts tests/e2e/desktop-client.spec.ts

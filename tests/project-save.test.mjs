@@ -303,3 +303,40 @@ test("restore fails without modifying the project when no backup exists", async 
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("saveAs into a subdirectory of the source project avoids self-copy", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "project-save-nested-"));
+  try {
+    const source = await saveProjectTransaction({
+      payload: projectPayload("嵌套保存", [
+        { path: "files/input.ccl", content: "version = 1\n" },
+      ]),
+      mode: "saveAs",
+      parentDirectory: root,
+      folderName: "嵌套保存",
+    });
+    await fs.mkdir(path.join(source.path, "assets"), { recursive: true });
+    await fs.writeFile(path.join(source.path, "assets", "mesh.bin"), "mesh");
+    const saved = await saveProjectTransaction({
+      payload: projectPayload("副本", [
+        { path: "files/input.ccl", content: "version = 2\n" },
+      ]),
+      mode: "saveAs",
+      parentDirectory: source.path,
+      folderName: "副本",
+      sourceDirectory: source.path,
+    });
+    assert.equal(saved.path, path.join(source.path, "副本"));
+    assert.equal(
+      await fs.readFile(path.join(saved.path, "assets", "mesh.bin"), "utf8"),
+      "mesh",
+    );
+    const sourceNames = await fs.readdir(source.path);
+    assert.equal(
+      sourceNames.some((name) => name.startsWith(".program-studio-save-")),
+      false,
+    );
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

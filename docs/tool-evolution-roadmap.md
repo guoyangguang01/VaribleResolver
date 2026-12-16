@@ -261,7 +261,8 @@ Program Studio 是运行在用户本机环境中的工具软件，按照“用�
 - 已建立 `electron/platform.js` 平台边界，区分 Windows `%VAR%` 与 POSIX `$VAR`/`${VAR}`、`PATHEXT`、软件目录和 AppImage 目录解析。
 - 命令预览已按 Windows CMD 与 POSIX Shell 使用不同引用规则。
 - 已增加 Windows 与 Ubuntu 的核心/CLI 构建测试 CI。
-- 仍待完成：Linux Electron 打包与 UI 冒烟、Windows 安装包/UI CI、代码签名和诊断信息导出。
+- Windows CI 已覆盖 Electron UI 回归（`program-launcher` 与桌面桥接用例）。
+- 仍待完成：Linux Electron 打包与 UI 冒烟、Windows 安装包冒烟、代码签名和诊断信息导出。
 
 演进内容：
 
