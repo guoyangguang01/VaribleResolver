@@ -2834,6 +2834,104 @@ body.is-resizing * {
   white-space: nowrap;
 }
 
+.awc-report-dialog {
+  display: block;
+  width: min(760px, calc(100vw - 48px));
+  max-height: min(82vh, 760px);
+  overflow: auto;
+}
+
+.awc-report-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.awc-report-header h2,
+.awc-report-header p {
+  margin: 0;
+}
+
+.awc-report-header p {
+  margin-top: 4px;
+  color: var(--text-secondary);
+}
+
+.awc-report-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 18px;
+}
+
+.awc-report-summary div {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-raised);
+}
+
+.awc-report-summary dt {
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+
+.awc-report-summary dd {
+  margin: 4px 0 0;
+  color: var(--text-primary);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.awc-report-section {
+  margin-top: 18px;
+}
+
+.awc-report-section h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.awc-report-section ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.awc-report-section li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-size: 11px;
+}
+
+.awc-report-section li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.awc-report-section code {
+  overflow-wrap: anywhere;
+}
+
+.awc-report-rewrites li {
+  flex-wrap: wrap;
+}
+
+.awc-report-empty {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
 .run-window-command {
   display: grid;
   min-width: 0;

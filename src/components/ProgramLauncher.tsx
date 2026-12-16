@@ -10,6 +10,7 @@ import { ProgramToolbar } from "./program/ProgramToolbar";
 import { InspectorPanel, type InspectorTab } from "./program/InspectorPanel";
 import { RunDock } from "./program/RunDock";
 import { RunParametersDialog } from "./program/RunParametersDialog";
+import { AwcImportReportDialog } from "./program/AwcImportReportDialog";
 import { SourceWorkspace } from "./program/SourceWorkspace";
 import { isFileBinding, parameterKey } from "../lib/launcher";
 
@@ -61,6 +62,8 @@ export default function ProgramLauncher() {
     runtimeInputs,
     outputs,
     outputContracts,
+    awcImportReport,
+    setAwcImportReport,
     runDialogOpen,
     setRunDialogOpen,
     runPath,
@@ -476,6 +479,13 @@ export default function ProgramLauncher() {
           runtimeInputs={runtimeInputs}
           runtimeResult={runtimeResult}
           runPath={runPath}
+        />
+      )}
+
+      {awcImportReport && (
+        <AwcImportReportDialog
+          onClose={() => setAwcImportReport(null)}
+          report={awcImportReport}
         />
       )}
 

@@ -55,7 +55,10 @@ import {
   type ProjectModule,
   type ProjectOutputSpec,
 } from "../lib/projectFolder";
-import { convertAwcArchive } from "../lib/awcProject";
+import {
+  convertAwcArchive,
+  type AwcConversionReport,
+} from "../lib/awcProject";
 import type { ProjectOutputContractResult } from "../lib/outputDiscovery";
 import type { ThemePreference } from "../lib/theme";
 import {
@@ -191,6 +194,8 @@ export function useProgramWorkspace() {
   const [outputContracts, setOutputContracts] = useState<
     ProjectOutputContractResult[]
   >([]);
+  const [awcImportReport, setAwcImportReport] =
+    useState<AwcConversionReport | null>(null);
   const [runtimeInputs, setRuntimeInputs] = useState<EffectiveInputValue[]>(
     [],
   );
@@ -1144,6 +1149,7 @@ export function useProgramWorkspace() {
         false,
         `已导入 AWC“${archive.name}”：转换 ${report.summary.convertedFiles} 个文件，${report.summary.convertedParameters} 个参数，改写 ${report.summary.rewrittenPaths} 条路径${warningText}。`,
       );
+      setAwcImportReport(report);
       setSavedRevision(EMPTY_PROJECT_REVISION);
       if (report.summary.warnings > 0 || report.summary.ignoredEntries > 0) {
         setNotice({
@@ -2121,6 +2127,6 @@ export function useProgramWorkspace() {
 
 
   return {
-    layout, setLayout, beginResize, resizeWithKeyboard, themePreference, resolvedTheme, themeMenuRef, changeTheme, files, projectName, setProjectName, projectPath, activeFilePath, setActiveFilePath, selection, setSelection, bindings, program, setProgram, argumentText, setArgumentText, workingDirectory, setWorkingDirectory, timeoutMs, setTimeoutMs, launchMode, setLaunchMode, locatorMode, setLocatorMode, editingBindingId, locatorModeValues, parameterQuery, setParameterQuery, parameterDirection, setParameterDirection, collapsedTreeKeys, setCollapsedTreeKeys, locatedBindingId, selectedParameterId, notice, setNotice, isRunning, runtimeResult, runtimeInputs, outputs, outputContracts, runDialogOpen, setRunDialogOpen, runPath, runReportPath, editorContextMenu, setEditorContextMenu, leftSidebarTab, setLeftSidebarTab, inspectorTab, setInspectorTab, inspectorDrawerOpen, setInspectorDrawerOpen, pendingProjectAction, fileInputRef, editorRef, editorContextMenuRef, isDirty, activeFile, selectedText, editorContextText, outputsByParameterKey, editingBinding, visibleBindings, parameterFileGroups, selectedParameter, commandPreview, selectedBinding, editorHighlightRanges, updateFile, openFiles, loadFa1Example, saveProjectFolder, requestNewProject, requestOpenProject, requestImportAwc, requestImportProjectPackage, exportProjectPackage, cancelPendingProjectAction, confirmPendingProjectAction, removeFile, moveFile, addBinding, handleEditorContextMenu, addFreeParameter, updateBinding, removeBinding, locateBinding, beginEditLocator, cancelLocatorEdit, applyLocatorEdit, handleEditorDoubleClick, runProgram, cancelRunProgram, openRunParameters, copyCommand, handleFileInput, updateLocatorValue, openProjectFolder,
+    layout, setLayout, beginResize, resizeWithKeyboard, themePreference, resolvedTheme, themeMenuRef, changeTheme, files, projectName, setProjectName, projectPath, activeFilePath, setActiveFilePath, selection, setSelection, bindings, program, setProgram, argumentText, setArgumentText, workingDirectory, setWorkingDirectory, timeoutMs, setTimeoutMs, launchMode, setLaunchMode, locatorMode, setLocatorMode, editingBindingId, locatorModeValues, parameterQuery, setParameterQuery, parameterDirection, setParameterDirection, collapsedTreeKeys, setCollapsedTreeKeys, locatedBindingId, selectedParameterId, notice, setNotice, isRunning, runtimeResult, runtimeInputs, outputs, outputContracts, awcImportReport, setAwcImportReport, runDialogOpen, setRunDialogOpen, runPath, runReportPath, editorContextMenu, setEditorContextMenu, leftSidebarTab, setLeftSidebarTab, inspectorTab, setInspectorTab, inspectorDrawerOpen, setInspectorDrawerOpen, pendingProjectAction, fileInputRef, editorRef, editorContextMenuRef, isDirty, activeFile, selectedText, editorContextText, outputsByParameterKey, editingBinding, visibleBindings, parameterFileGroups, selectedParameter, commandPreview, selectedBinding, editorHighlightRanges, updateFile, openFiles, loadFa1Example, saveProjectFolder, requestNewProject, requestOpenProject, requestImportAwc, requestImportProjectPackage, exportProjectPackage, cancelPendingProjectAction, confirmPendingProjectAction, removeFile, moveFile, addBinding, handleEditorContextMenu, addFreeParameter, updateBinding, removeBinding, locateBinding, beginEditLocator, cancelLocatorEdit, applyLocatorEdit, handleEditorDoubleClick, runProgram, cancelRunProgram, openRunParameters, copyCommand, handleFileInput, updateLocatorValue, openProjectFolder,
   };
 }
