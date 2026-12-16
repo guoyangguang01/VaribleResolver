@@ -59,3 +59,29 @@ jobs:
 
       - name: Electron UI regression
         run: npm run test:ui -- tests/e2e/program-launcher.spec.ts tests/e2e/desktop-client.spec.ts
+
+  windows-package:
+    name: Windows packaged client
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Package unpacked client
+        run: npm run package:dir
+
+      - name: Packaged client smoke
+        env:
+          PROGRAM_STUDIO_PACKAGED: "1"
+        run: npm run test:ui -- tests/e2e/packaged-client.spec.ts
