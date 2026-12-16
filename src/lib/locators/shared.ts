@@ -14,7 +14,11 @@ export interface LineEntry {
   text: string;
 }
 
+let cachedSource: string | null = null;
+let cachedSourceLines: LineEntry[] = [];
+
 export function sourceLines(source: string): LineEntry[] {
+  if (source === cachedSource) return cachedSourceLines;
   const lines: LineEntry[] = [];
   let start = 0;
   while (start <= source.length) {
@@ -24,6 +28,8 @@ export function sourceLines(source: string): LineEntry[] {
     if (newline < 0) break;
     start = newline + 1;
   }
+  cachedSource = source;
+  cachedSourceLines = lines;
   return lines;
 }
 
