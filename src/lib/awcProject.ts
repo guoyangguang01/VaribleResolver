@@ -39,6 +39,11 @@ export interface AwcPathRewrite {
   after: string;
 }
 
+export interface AwcConversionWarning {
+  code: string;
+  message: string;
+}
+
 export interface AwcConversionReport {
   schema: "program-studio-awc-conversion-report";
   schemaVersion: 1;
@@ -63,10 +68,7 @@ export interface AwcConversionReport {
   }>;
   ignoredEntries: AwcIgnoredEntry[];
   pathRewrites: AwcPathRewrite[];
-  warnings: Array<{
-    code: string;
-    message: string;
-  }>;
+  warnings: AwcConversionWarning[];
 }
 
 export interface AwcConversionResult {
@@ -261,14 +263,25 @@ function parameterTypeFromConfig(
   return inferParameterType(fallbackValue);
 }
 
-function parseHdcParameters(source: string): HdcParameter[] {
+type WarningCollector = (code: string, message: string) => void;
+
+function parseHdcParameters(
+  source: string,
+  addWarning: WarningCollector = () => {},
+): HdcParameter[] {
   const parameters: HdcParameter[] = [];
   for (const match of source.matchAll(/<Parameter\b([^>]*)\/?>/gi)) {
     const attributes = parseXmlAttributes(match[1]);
     const fullName = (attributes.get("Name") ?? "").trim();
     const dot = fullName.lastIndexOf(".");
     const direction = parameterDirection(attributes.get("Direction"));
-    if (!fullName || dot <= 0 || !direction) continue;
+    if (!fullName || dot <= 0 || !direction) {
+      addWarning(
+        "AWC_INVALID_HDC_PARAMETER",
+        `HDC 参数缺少有效名称或方向，已跳过：${fullName || "（未命名）"}`,
+      );
+      continue;
+    }
     const defaultValue = attributes.get("DefaultValue") ?? "";
     parameters.push({
       fullName,
@@ -284,13 +297,22 @@ function parseHdcParameters(source: string): HdcParameter[] {
   return parameters;
 }
 
-function parseTemplateFiles(source: string): AwcTemplateFile[] {
+function parseTemplateFiles(
+  source: string,
+  addWarning: WarningCollector = () => {},
+): AwcTemplateFile[] {
   const templates: AwcTemplateFile[] = [];
   for (const match of source.matchAll(/<TemplateFile\b([^>]*)\/?>/gi)) {
     const attributes = parseXmlAttributes(match[1]);
     const generateFileName = (attributes.get("generateFileName") ?? "").trim();
     const configFileName = (attributes.get("configFileName") ?? "").trim();
-    if (!generateFileName || !configFileName) continue;
+    if (!generateFileName || !configFileName) {
+      addWarning(
+        "AWC_INVALID_TEMPLATE",
+        "GSP.xml 模板条目缺少 generateFileName 或 configFileName，已跳过。",
+      );
+      continue;
+    }
     templates.push({
       generateFileName,
       configFileName,
@@ -311,6 +333,7 @@ function parseProgramWrap(source: string): Map<string, string> {
 function parseConfigParameters(
   source: string,
   module: string,
+  addWarning: WarningCollector = () => {},
 ): AwcConfigParameter[] {
   let raw: unknown;
   try {
@@ -323,7 +346,13 @@ function parseConfigParameters(
   }
   const parameters: AwcConfigParameter[] = [];
   for (const item of raw.parameters) {
-    if (!isRecord(item)) continue;
+    if (!isRecord(item)) {
+      addWarning(
+        "AWC_INVALID_CONFIG_PARAMETER",
+        `模块 ${module}.config 包含无效参数条目，已跳过。`,
+      );
+      continue;
+    }
     const name = asString(item.name).trim();
     const itemModule =
       asString(item.moduleName).trim() || module;
@@ -344,6 +373,12 @@ function parseConfigParameters(
       startColumnIndex < 0 ||
       endColumnIndex < 0
     ) {
+      addWarning(
+        "AWC_INVALID_CONFIG_PARAMETER",
+        `模块 ${module}.config 参数无效或定位越界，已跳过：${
+          name || "（未命名）"
+        }`,
+      );
       continue;
     }
     const defaultValue = asString(item.defaultText);
@@ -514,6 +549,11 @@ export function convertAwcArchive(
     throw new AwcProjectError("AWC 压缩包为空。");
   }
   const warnings: string[] = [];
+  const warningRecords: AwcConversionWarning[] = [];
+  const addWarning: WarningCollector = (code, message) => {
+    warnings.push(message);
+    warningRecords.push({ code, message });
+  };
   const pathRewrites: AwcPathRewrite[] = [];
   const entries = archive.entries.map((entry) => ({
     ...entry,
@@ -540,8 +580,8 @@ export function convertAwcArchive(
     throw new AwcProjectError("AWC 包缺少 GSP/GSP.xml。");
   }
   const gspDirectory = archiveDirname(gspXmlEntry.path);
-  const hdcParameters = parseHdcParameters(hdcEntry.content);
-  const templates = parseTemplateFiles(gspXmlEntry.content);
+  const hdcParameters = parseHdcParameters(hdcEntry.content, addWarning);
+  const templates = parseTemplateFiles(gspXmlEntry.content, addWarning);
   if (templates.length === 0) {
     throw new AwcProjectError("AWC 的 GSP.xml 没有可转换的文件模板。");
   }
@@ -583,7 +623,10 @@ export function convertAwcArchive(
       entryByPath.get(generatedPath.toLowerCase()) ??
       findPreferredEntry(entries, template.generateFileName);
     if (!generatedEntry) {
-      warnings.push(`缺少生成文件：${generatedPath}`);
+      addWarning(
+        "AWC_MISSING_GENERATED_FILE",
+        `缺少生成文件：${generatedPath}`,
+      );
       continue;
     }
     generatedPaths.set(template.configFileName, generatedEntry.path);
@@ -623,7 +666,10 @@ export function convertAwcArchive(
     const fileName = archiveBasename(entry.path);
     const normalizedName = fileName.toLowerCase();
     if (usedFileNames.has(normalizedName)) {
-      warnings.push(`文件名重复，已跳过一个同名文件：${fileName}`);
+      addWarning(
+        "AWC_DUPLICATE_FILE_NAME",
+        `文件名重复，已跳过一个同名文件：${fileName}`,
+      );
       continue;
     }
     usedFileNames.add(normalizedName);
@@ -667,11 +713,18 @@ export function convertAwcArchive(
       entryByPath.get(configPath.toLowerCase()) ??
       findPreferredEntry(entries, template.configFileName);
     if (!configEntry) {
-      warnings.push(`缺少模块配置：${template.configFileName}`);
+      addWarning(
+        "AWC_MISSING_MODULE_CONFIG",
+        `缺少模块配置：${template.configFileName}`,
+      );
       continue;
     }
     const module = template.configFileName.replace(/\.config$/i, "");
-    const parameters = parseConfigParameters(configEntry.content, module);
+    const parameters = parseConfigParameters(
+      configEntry.content,
+      module,
+      addWarning,
+    );
     conversions.set(generatedPath.toLowerCase(), {
       archivePath: generatedPath,
       file,
@@ -690,7 +743,8 @@ export function convertAwcArchive(
         parameter,
       );
       if (!range) {
-        warnings.push(
+        addWarning(
+          "AWC_PARAMETER_OUT_OF_RANGE",
           `参数定位越界，已跳过：${parameter.module}.${parameter.name}`,
         );
         continue;
@@ -700,7 +754,10 @@ export function convertAwcArchive(
       if (
         recordByFullName.has(fullName.toLowerCase())
       ) {
-        warnings.push(`参数重复，已跳过：${fullName}`);
+        addWarning(
+          "AWC_DUPLICATE_PARAMETER",
+          `参数重复，已跳过：${fullName}`,
+        );
         continue;
       }
       const parameterType = hdc?.parameterType ?? parameter.parameterType;
@@ -727,7 +784,10 @@ export function convertAwcArchive(
   ): string => {
     const key = record.fullName.toLowerCase();
     if (seen.has(key)) {
-      warnings.push(`参数引用形成循环：${record.fullName}`);
+      addWarning(
+        "AWC_REFERENCE_CYCLE",
+        `参数引用形成循环：${record.fullName}`,
+      );
       return "";
     }
     seen.add(key);
@@ -735,7 +795,8 @@ export function convertAwcArchive(
     if (targetName) {
       const target = recordByFullName.get(targetName.toLowerCase());
       if (target) return resolvePathDefault(target, seen);
-      warnings.push(
+      addWarning(
+        "AWC_MISSING_REFERENCE",
         `参数引用不存在，保留定位值：${record.config.defaultValue}`,
       );
       return "";
@@ -786,7 +847,10 @@ export function convertAwcArchive(
     const acceptedEdits: typeof edits = [];
     for (const edit of sortedEdits) {
       if (edit.start < previousEnd) {
-        warnings.push(`路径参数定位重叠，已忽略一处替换：${conversion.file.name}`);
+        addWarning(
+          "AWC_OVERLAPPING_PATH",
+          `路径参数定位重叠，已忽略一处替换：${conversion.file.name}`,
+        );
         continue;
       }
       acceptedEdits.push(edit);
@@ -857,7 +921,10 @@ export function convertAwcArchive(
       } satisfies LaunchBinding;
       const key = parameterKey(binding);
       if (bindingKeys.has(key)) {
-        warnings.push(`参数主键重复，已跳过：${key}`);
+        addWarning(
+          "AWC_DUPLICATE_PARAMETER_KEY",
+          `参数主键重复，已跳过：${key}`,
+        );
         continue;
       }
       bindingKeys.add(key);
@@ -944,10 +1011,7 @@ export function convertAwcArchive(
     })),
     ignoredEntries,
     pathRewrites,
-    warnings: warnings.map((message) => ({
-      code: "AWC_CONVERSION_WARNING",
-      message,
-    })),
+    warnings: warningRecords,
   };
   return { project, warnings, report };
 }

@@ -272,3 +272,48 @@ test("rejects an AWC package without GSP launch metadata", () => {
     /GSP\.xml/,
   );
 });
+
+test("reports invalid HDC, template, and config entries with stable warning codes", () => {
+  const archive = sampleArchive();
+  const hdc = archive.entries.find((entry) =>
+    entry.path.endsWith("hdc.xml"),
+  );
+  const gsp = archive.entries.find((entry) =>
+    entry.path.endsWith("GSP/GSP.xml"),
+  );
+  const config = archive.entries.find((entry) =>
+    entry.path.endsWith("main[In].config"),
+  );
+  assert.ok(hdc && gsp && config);
+  hdc.content +=
+    '<Parameter Name="main[In].missing-direction" Direction="Unknown"/>';
+  gsp.content = gsp.content.replace(
+    "</TemplateFiles>",
+    '<TemplateFile generateFileName="" configFileName="broken.config"/></TemplateFiles>',
+  );
+  const parsedConfig = JSON.parse(config.content);
+  parsedConfig.parameters.push({
+    name: "out-of-range",
+    direction: 0,
+    dataType: 1,
+    defaultText: "1",
+    originText: "1",
+    startRowIndex: 999,
+    startColumnIndex: -1,
+    endRowIndex: 999,
+    endColumnIndex: 1,
+  });
+  config.content = JSON.stringify(parsedConfig);
+
+  const converted = convertAwcArchive(archive);
+  const codes = new Set(
+    converted.report.warnings.map((warning) => warning.code),
+  );
+  assert.ok(codes.has("AWC_INVALID_HDC_PARAMETER"));
+  assert.ok(codes.has("AWC_INVALID_TEMPLATE"));
+  assert.ok(codes.has("AWC_INVALID_CONFIG_PARAMETER"));
+  assert.equal(
+    converted.report.summary.warnings,
+    converted.report.warnings.length,
+  );
+});
