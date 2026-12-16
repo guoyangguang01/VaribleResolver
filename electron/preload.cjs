@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld("programStudio", {
   cancelProgram: (requestId) =>
     ipcRenderer.invoke("client:cancel-program", requestId),
   listFiles: (request) => ipcRenderer.invoke("client:list-files", request),
+  restoreProjectBackup: (projectPath) =>
+    ipcRenderer.invoke("client:restore-project-backup", projectPath),
   setDirty: (dirty) => ipcRenderer.send("client:set-dirty", Boolean(dirty)),
   setTheme: (preference) =>
     ipcRenderer.send("client:set-theme", preference),

@@ -218,3 +218,34 @@ export async function saveProjectTransaction({
     name: payload.manifest.name,
   };
 }
+
+export async function restoreProjectBackupTransaction(
+  projectDirectory,
+) {
+  const target = path.resolve(projectDirectory);
+  const backup = `${target}.program-studio-backup`;
+  if (!(await pathExists(backup))) {
+    throw new Error(`没有可恢复的上一版本备份：${backup}`);
+  }
+  const manifest = await readManifest(backup);
+  const displaced = `${target}.program-studio-restore-${randomUUID()}`;
+  const hasTarget = await pathExists(target);
+  if (hasTarget) {
+    await fs.rename(target, displaced);
+  }
+  try {
+    await fs.rename(backup, target);
+  } catch (error) {
+    if (hasTarget && (await pathExists(displaced))) {
+      await fs.rename(displaced, target);
+    }
+    throw error;
+  }
+  if (hasTarget) {
+    await fs.rm(displaced, { recursive: true, force: true });
+  }
+  return {
+    path: target,
+    name: manifest.name,
+  };
+}

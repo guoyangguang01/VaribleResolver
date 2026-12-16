@@ -22,7 +22,10 @@ import {
   createProjectRunWorkspace,
   prepareProjectRunWorkspace,
 } from "./runWorkspace.js";
-import { saveProjectTransaction } from "./projectSave.js";
+import {
+  restoreProjectBackupTransaction,
+  saveProjectTransaction,
+} from "./projectSave.js";
 import { listFilesRelative } from "./fileListing.js";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -543,6 +546,15 @@ ipcMain.handle("client:save-project", async (_event, payload, options) => {
     folderName: safeFolderName,
     sourceDirectory,
   });
+});
+
+ipcMain.handle("client:restore-project-backup", async (_event, projectPath) => {
+  if (typeof projectPath !== "string" || !projectPath.trim()) {
+    throw new Error("只有已保存工程可以恢复上一版本备份。");
+  }
+  const directory = path.resolve(projectPath);
+  await restoreProjectBackupTransaction(directory);
+  return readProjectDirectory(directory);
 });
 
 async function readProjectDirectory(projectDirectory) {

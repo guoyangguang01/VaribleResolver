@@ -96,6 +96,7 @@ export default function ProgramLauncher() {
     openFiles,
     loadFa1Example,
     saveProjectFolder,
+    restoreProjectBackup,
     requestNewProject,
     requestOpenProject,
     requestImportAwc,
@@ -195,6 +196,7 @@ export default function ProgramLauncher() {
           onRun={openRunParameters}
           onSave={() => void saveProjectFolder("auto")}
           onSaveAs={() => void saveProjectFolder("saveAs")}
+          onRestoreBackup={() => void restoreProjectBackup()}
           onResetLayout={() => {
             setInspectorDrawerOpen(false);
             setLayout({ ...DEFAULT_LAYOUT });

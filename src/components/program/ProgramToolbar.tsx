@@ -38,6 +38,7 @@ interface ProgramToolbarProps {
   onRun: () => void;
   onSave: () => void;
   onSaveAs: () => void;
+  onRestoreBackup: () => void;
   onResetLayout: () => void;
   onToggleDock: () => void;
   onToggleInspector: () => void;
@@ -66,6 +67,7 @@ export function ProgramToolbar({
   onRun,
   onSave,
   onSaveAs,
+  onRestoreBackup,
   onResetLayout,
   onToggleDock,
   onToggleInspector,
@@ -227,6 +229,17 @@ export function ProgramToolbar({
             >
               <SaveIcon />
               另存为
+            </button>
+            <div className="runner-menu-separator" role="separator" />
+            <button
+              disabled={!projectPath || isRunning}
+              onClick={() => runMenuAction(onRestoreBackup)}
+              role="menuitem"
+              title="用上一版本备份替换当前工程目录"
+              type="button"
+            >
+              <SaveIcon />
+              恢复上一版本备份
             </button>
           </div>
         </details>

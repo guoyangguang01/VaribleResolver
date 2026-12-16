@@ -83,6 +83,7 @@ interface ProgramStudioApi {
     root: string;
     recursive?: boolean;
   }) => Promise<string[]>;
+  restoreProjectBackup: (projectPath: string) => Promise<unknown>;
   setDirty: (dirty: boolean) => void;
   setTheme: (preference: "system" | "light" | "dark") => void;
 }

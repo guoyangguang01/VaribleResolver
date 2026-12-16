@@ -3,7 +3,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { saveProjectTransaction } from "../electron/projectSave.js";
+import {
+  restoreProjectBackupTransaction,
+  saveProjectTransaction,
+} from "../electron/projectSave.js";
 
 function projectPayload(name, files) {
   const now = "2026-12-16T00:00:00.000Z";
@@ -228,6 +231,73 @@ test("saveAs refuses to overwrite an existing project directory", async () => {
     assert.equal(
       await fs.readFile(path.join(target, "keep.txt"), "utf8"),
       "keep",
+    );
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("restores the previous backup transactionally", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "project-restore-"));
+  try {
+    const first = await saveProjectTransaction({
+      payload: projectPayload("恢复工程", [
+        { path: "files/input.ccl", content: "version = 1\n" },
+      ]),
+      mode: "saveAs",
+      parentDirectory: root,
+      folderName: "恢复工程",
+    });
+    await fs.mkdir(path.join(first.path, "assets"), { recursive: true });
+    await fs.writeFile(path.join(first.path, "assets", "mesh.bin"), "mesh");
+    await saveProjectTransaction({
+      payload: projectPayload("恢复工程", [
+        { path: "files/input.ccl", content: "version = 2\n" },
+      ]),
+      mode: "save",
+      projectDirectory: first.path,
+    });
+    const restored = await restoreProjectBackupTransaction(first.path);
+    assert.equal(restored.path, first.path);
+    assert.equal(
+      await fs.readFile(path.join(first.path, "files", "input.ccl"), "utf8"),
+      "version = 1\n",
+    );
+    assert.equal(
+      await fs.readFile(path.join(first.path, "assets", "mesh.bin"), "utf8"),
+      "mesh",
+    );
+    await assert.rejects(
+      fs.access(`${first.path}.program-studio-backup`),
+      /ENOENT/,
+    );
+    const leftovers = (await fs.readdir(root)).filter((name) =>
+      name.startsWith(".program-studio-"),
+    );
+    assert.deepEqual(leftovers, []);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("restore fails without modifying the project when no backup exists", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "project-no-backup-"));
+  try {
+    const saved = await saveProjectTransaction({
+      payload: projectPayload("无备份工程", [
+        { path: "files/input.ccl", content: "stable\n" },
+      ]),
+      mode: "saveAs",
+      parentDirectory: root,
+      folderName: "无备份工程",
+    });
+    await assert.rejects(
+      restoreProjectBackupTransaction(saved.path),
+      /没有可恢复/,
+    );
+    assert.equal(
+      await fs.readFile(path.join(saved.path, "files", "input.ccl"), "utf8"),
+      "stable\n",
     );
   } finally {
     await fs.rm(root, { recursive: true, force: true });
